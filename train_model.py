@@ -1,87 +1,89 @@
 """
 Entrenamiento no supervisado: Perfilamiento Metabólico Preventivo.
-Pasos: limpieza -> MySQL -> escalado -> codo + silueta -> K-Means -> joblib -> PCA.
+Pasos: limpieza -> MySQL -> escalado -> codo + silueta + DBI/CH -> K-Means -> PCA -> joblib.
 Uso:  python train_model.py            (carga a MySQL y entrena)
-      python train_model.py --sin-mysql (solo entrena, útil para pruebas)
+      python train_model.py --sin-mysql (solo entrena, útil para pruebas sin BD)
 """
-import json, os, sys
-import numpy as np
-import pandas as pd
+import json
+import os
+import sys
+
+import joblib
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import joblib
+import numpy as np
+import pandas as pd
 from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
-from sklearn.metrics import silhouette_score
+from sklearn.metrics import (
+    calinski_harabasz_score,
+    davies_bouldin_score,
+    silhouette_score,
+)
 from sklearn.preprocessing import StandardScaler
 
-from config import CSV_PIMA, FEATURES, IMG_DIR, MODELS_DIR
+from config import (
+    COLORES_PERFIL,
+    CSV_PIMA,
+    FEATURES,
+    IMG_DIR,
+    MODELS_DIR,
+    PERFILES_META,
+    PERFILES_ORDEN,
+    RANGOS,
+)
 import db
 
 K_FINAL = 4          # perfiles de negocio definidos en el proyecto
 RANDOM_STATE = 42
 TEAL, INK = "#0F5C63", "#16282B"
-COLORS = ["#2E9C7A", "#E0A526", "#D9622B", "#B3261E"]
-
-PERFILES = {
-    "Metabolismo Óptimo": {
-        "descripcion": "Población joven con indicadores metabólicos dentro de rangos saludables.",
-        "nivel": "Seguimiento rutinario",
-        "recomendaciones": [
-            "Mantener 150 minutos semanales de actividad física moderada.",
-            "Conservar una alimentación variada, rica en fibra y baja en azúcares añadidos.",
-            "Repetir tamizaje de glucosa y presión arterial una vez al año.",
-        ],
-    },
-    "Resistencia Glucémica Temprana": {
-        "descripcion": "Adultos con glucosa elevada sin otros marcadores graves: posible resistencia a la insulina inicial.",
-        "nivel": "Seguimiento preventivo",
-        "recomendaciones": [
-            "Reducir bebidas azucaradas y harinas refinadas; priorizar carbohidratos de bajo índice glucémico.",
-            "Caminar 30 minutos después de las comidas principales.",
-            "Solicitar glucosa en ayunas y hemoglobina glucosilada (HbA1c) cada 6 meses.",
-        ],
-    },
-    "Riesgo Hipertensivo y Sobrepeso": {
-        "descripcion": "Perfil con presión arterial y BMI elevados que aumenta el riesgo cardiovascular.",
-        "nivel": "Seguimiento reforzado",
-        "recomendaciones": [
-            "Disminuir el consumo de sodio (menos de 5 g de sal al día) y alimentos ultraprocesados.",
-            "Plan de reducción gradual de peso (5–10 % en 6 meses) con acompañamiento nutricional.",
-            "Medir la presión arterial en casa y registrar las lecturas semanalmente.",
-        ],
-    },
-    "Seguimiento Prioritario": {
-        "descripcion": "Combinación de edad avanzada con glucosa, presión y BMI altos: mayor riesgo metabólico global.",
-        "nivel": "Seguimiento prioritario",
-        "recomendaciones": [
-            "Agendar valoración médica integral en las próximas semanas.",
-            "Evaluación de perfil lipídico, función renal y electrocardiograma.",
-            "Plan conjunto de nutrición, actividad física supervisada y control mensual.",
-        ],
-    },
-}
 
 
 def limpiar(df):
-    df = df.drop(columns=["outcome"])            # aprendizaje 100 % no supervisado
-    df = df.rename(columns={"edad": "edad"})
+    """
+    Preprocesa el dataset de forma estrictamente no supervisada:
+    1. Elimina la columna `outcome` si existe.
+    2. Convierte ceros biológicamente imposibles en glucosa, presión arterial y BMI a NaN
+       y los imputa con la mediana.
+    3. Conserva registros dentro de los rangos fisiológicos definidos en `RANGOS`
+       (evita descartar adultos mayores o pacientes de alto riesgo reales).
+    Devuelve (df_limpio, estadisticas_limpieza) preservando el índice original.
+    """
+    n_crudo = int(len(df))
+    df = df.drop(columns=["outcome"], errors="ignore")
     df = df[FEATURES].copy()
-    # ceros biológicamente imposibles -> NaN -> mediana
-    for c in ["glucosa", "presion_arterial", "bmi"]:
-        df[c] = df[c].replace(0, np.nan)
-    n_nulos = int(df.isna().sum().sum())
-    df = df.fillna(df.median())
-    # atípicos por rango intercuartílico (1.5 * IQR)
-    antes = len(df)
-    q1, q3 = df.quantile(0.25), df.quantile(0.75)
-    iqr = q3 - q1
-    mask = ~((df < (q1 - 1.5 * iqr)) | (df > (q3 + 1.5 * iqr))).any(axis=1)
-    df = df[mask].reset_index(drop=True)
-    print(f"Nulos/ceros imputados: {n_nulos} | atípicos eliminados: {antes - len(df)} | filas finales: {len(df)}")
-    return df
+
+    ceros_imputados = {}
+    for col in ["glucosa", "presion_arterial", "bmi"]:
+        ceros_imputados[col] = int((df[col] == 0).sum())
+        df[col] = df[col].replace(0, np.nan)
+
+    total_nulos = int(df.isna().sum().sum())
+    medianas = df.median()
+    df = df.fillna(medianas)
+
+    # Filtro por rangos fisiológicos consistentes con el formulario web
+    mask = pd.Series(True, index=df.index)
+    for col, (lo, hi) in RANGOS.items():
+        mask &= df[col].between(lo, hi)
+    df_limpio = df[mask].copy()
+    fuera_rango = int(len(df) - len(df_limpio))
+
+    stats = {
+        "n_crudo": n_crudo,
+        "ceros_imputados": ceros_imputados,
+        "total_ceros_imputados": total_nulos,
+        "fuera_rango_eliminados": fuera_rango,
+        "n_final": int(len(df_limpio)),
+        "medianas_imputacion": {k: round(float(v), 2) for k, v in medianas.items()},
+    }
+    print(
+        f"Crudos: {n_crudo} | ceros imputados: {total_nulos} ({ceros_imputados}) | "
+        f"fuera de rango fisiológico: {fuera_rango} | filas finales: {len(df_limpio)}"
+    )
+    return df_limpio, stats
 
 
 def cargar_mysql(df):
@@ -104,64 +106,100 @@ def leer_desde_mysql():
     conn = db.get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT edad,bmi,glucosa,presion_arterial FROM dataset_historico")
+            cur.execute(
+                "SELECT edad,bmi,glucosa,presion_arterial FROM dataset_historico ORDER BY id ASC"
+            )
             return pd.DataFrame(cur.fetchall(), dtype=float)[FEATURES]
     finally:
         conn.close()
 
 
 def justificar_k(X, rango=range(2, 11)):
-    inercias, siluetas = [], []
-    for k in rango:
-        km = KMeans(n_clusters=k, n_init=10, random_state=RANDOM_STATE).fit(X)
-        inercias.append(km.inertia_)
-        siluetas.append(silhouette_score(X, km.labels_))
+    inercias, siluetas, dbis, chis = [], [], [], []
     ks = list(rango)
-    fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+    for k in ks:
+        km = KMeans(n_clusters=k, n_init=20, random_state=RANDOM_STATE).fit(X)
+        inercias.append(float(km.inertia_))
+        siluetas.append(float(silhouette_score(X, km.labels_)))
+        dbis.append(float(davies_bouldin_score(X, km.labels_)))
+        chis.append(float(calinski_harabasz_score(X, km.labels_)))
+
+    fig, ax = plt.subplots(1, 3, figsize=(13.5, 4.2))
     ax[0].plot(ks, inercias, "o-", color=TEAL, lw=2)
-    ax[0].axvline(K_FINAL, color="#B3261E", ls="--", lw=1)
-    ax[0].set(title="Método del Codo (inercia)", xlabel="Número de clústeres (k)", ylabel="Inercia")
+    ax[0].axvline(K_FINAL, color="#B3261E", ls="--", lw=1.2)
+    ax[0].set(title="Método del Codo (Inercia)", xlabel="k", ylabel="Inercia (menor es mejor)")
+
     ax[1].plot(ks, siluetas, "s-", color=TEAL, lw=2)
-    ax[1].axvline(K_FINAL, color="#B3261E", ls="--", lw=1)
-    ax[1].set(title="Coeficiente de Silueta", xlabel="Número de clústeres (k)", ylabel="Silueta promedio")
+    ax[1].axvline(K_FINAL, color="#B3261E", ls="--", lw=1.2)
+    ax[1].set(title="Coeficiente de Silueta", xlabel="k", ylabel="Silueta (mayor es mejor)")
+
+    ax[2].plot(ks, dbis, "^-", color=TEAL, lw=2)
+    ax[2].axvline(K_FINAL, color="#B3261E", ls="--", lw=1.2)
+    ax[2].set(title="Índice Davies-Bouldin", xlabel="k", ylabel="DBI (menor es mejor)")
+
     for a in ax:
-        a.grid(alpha=.25); a.set_xticks(ks)
+        a.grid(alpha=0.25)
+        a.set_xticks(ks)
     fig.tight_layout()
     fig.savefig(os.path.join(IMG_DIR, "codo_silueta.png"), dpi=150)
     plt.close(fig)
-    tabla = [{"k": k, "inercia": round(i, 2), "silueta": round(s, 4)} for k, i, s in zip(ks, inercias, siluetas)]
-    print("\n k | inercia | silueta")
+
+    tabla = [
+        {
+            "k": k,
+            "inercia": round(i, 2),
+            "silueta": round(s, 4),
+            "davies_bouldin": round(d, 4),
+            "calinski_harabasz": round(c, 1),
+        }
+        for k, i, s, d, c in zip(ks, inercias, siluetas, dbis, chis)
+    ]
+    print("\n k |  inercia | silueta | davies_b | calinski_h")
     for t in tabla:
-        print(f"{t['k']:>2} | {t['inercia']:>8} | {t['silueta']}")
+        print(
+            f"{t['k']:>2} | {t['inercia']:>8} | {t['silueta']:>7} | "
+            f"{t['davies_bouldin']:>8} | {t['calinski_harabasz']:>10}"
+        )
     return tabla
 
 
 def nombrar_clusters(centros_z):
-    """Asigna cada clúster a un perfil clínico comparando sus centroides (en z-scores)."""
+    """
+    Asigna cada clúster a su perfil clínico en `PERFILES_ORDEN` mediante asignación húngara
+    sobre los centroides estandarizados (z-scores de edad, bmi, glucosa, presion_arterial).
+    """
     edad, bmi, glu, pa = centros_z.T
-    nombres = list(PERFILES)
     score = np.vstack([
-        -(edad + bmi + glu + pa),         # Óptimo: todo bajo
-        glu - 0.4 * (pa + bmi),           # Resistencia glucémica: glucosa dominante
-        pa + bmi - 0.4 * glu,             # Hipertensivo/sobrepeso: PA + BMI
-        edad + bmi + glu + pa,            # Prioritario: todo alto
-    ])                                    # filas = perfiles, columnas = clústeres
+        -(edad + bmi + glu + pa),                         # Metabolismo Óptimo: todo bajo
+        0.8 * pa + 0.6 * bmi - 1.2 * glu - 0.5 * edad,    # Riesgo Hipertensivo y Sobrepeso: PA+BMI altos, glucosa baja
+        1.2 * edad + 0.5 * glu + 0.5 * pa - 0.5 * bmi,    # Resistencia Glucémica Temprana: mayor edad + glucosa/PA elevadas
+        1.5 * glu + 1.2 * bmi + 0.4 * pa,                 # Seguimiento Prioritario: hiperglucemia severa + obesidad marcada
+    ])  # filas = perfiles en PERFILES_ORDEN, columnas = clústeres
     perfil_idx, cluster_idx = linear_sum_assignment(-score)
-    return {int(c): nombres[p] for p, c in zip(perfil_idx, cluster_idx)}
+    return {int(c): PERFILES_ORDEN[p] for p, c in zip(perfil_idx, cluster_idx)}
 
 
 def main():
     sin_mysql = "--sin-mysql" in sys.argv
-    os.makedirs(MODELS_DIR, exist_ok=True); os.makedirs(IMG_DIR, exist_ok=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    os.makedirs(IMG_DIR, exist_ok=True)
 
-    cols = ["embarazos", "glucosa", "presion_arterial", "pliegue", "insulina", "bmi", "pedigri", "edad", "outcome"]
+    cols = [
+        "embarazos", "glucosa", "presion_arterial", "pliegue",
+        "insulina", "bmi", "pedigri", "edad", "outcome",
+    ]
     crudo = pd.read_csv(CSV_PIMA, header=None, names=cols)
-    df = limpiar(crudo)
+    # `outcome` se guarda aparte SOLO para auditoría académica post-hoc (jamás entra a MySQL ni al modelo)
+    outcome_audit = crudo["outcome"].copy()
+
+    df_limpio, stats_limpieza = limpiar(crudo)
+    outcome_alineado = outcome_audit.loc[df_limpio.index].reset_index(drop=True)
+    df_sin_indice = df_limpio.reset_index(drop=True)
 
     if sin_mysql:
-        datos = df
+        datos = df_sin_indice
     else:
-        cargar_mysql(df)
+        cargar_mysql(df_sin_indice)
         datos = leer_desde_mysql()
 
     scaler = StandardScaler()
@@ -170,51 +208,121 @@ def main():
     tabla_k = justificar_k(X)
 
     modelo = KMeans(n_clusters=K_FINAL, n_init=20, random_state=RANDOM_STATE).fit(X)
-    sil = silhouette_score(X, modelo.labels_)
-    print(f"\nModelo final k={K_FINAL} | silueta={sil:.4f} | inercia={modelo.inertia_:.2f}")
+    sil = float(silhouette_score(X, modelo.labels_))
+    dbi = float(davies_bouldin_score(X, modelo.labels_))
+    chi = float(calinski_harabasz_score(X, modelo.labels_))
+    print(
+        f"\nModelo final k={K_FINAL} | silueta={sil:.4f} | "
+        f"DBI={dbi:.4f} | CH={chi:.1f} | inercia={modelo.inertia_:.2f}"
+    )
 
     mapa = nombrar_clusters(modelo.cluster_centers_)
     centros = scaler.inverse_transform(modelo.cluster_centers_)
     conteos = np.bincount(modelo.labels_, minlength=K_FINAL)
+    total_pacientes = int(len(datos))
 
     resumen = []
     for c in range(K_FINAL):
+        mask_c = modelo.labels_ == c
+        prev_posthoc = round(float(outcome_alineado[mask_c].mean() * 100), 1)
         resumen.append({
-            "cluster": c, "perfil": mapa[c], "pacientes": int(conteos[c]),
+            "cluster": c,
+            "perfil": mapa[c],
+            "pacientes": int(conteos[c]),
+            "porcentaje": round(float(conteos[c]) / total_pacientes * 100, 1),
+            "prevalencia_posthoc": prev_posthoc,
             **{f: round(float(centros[c][i]), 1) for i, f in enumerate(FEATURES)},
         })
-    resumen.sort(key=lambda r: list(PERFILES).index(r["perfil"]))
+    resumen.sort(key=lambda r: PERFILES_ORDEN.index(r["perfil"]))
 
-    # PCA solo para visualización
+    # PCA (n_components=2) únicamente para proyección y visualización
     pca = PCA(n_components=2, random_state=RANDOM_STATE)
     P = pca.fit_transform(X)
     Pc = pca.transform(modelo.cluster_centers_)
-    fig, ax = plt.subplots(figsize=(7.5, 5.6))
-    orden = {n: i for i, n in enumerate(PERFILES)}
-    for c in range(K_FINAL):
-        col = COLORS[orden[mapa[c]]]
+
+    fig, ax = plt.subplots(figsize=(7.8, 5.6))
+    for perfil in PERFILES_ORDEN:
+        c = next(k for k, v in mapa.items() if v == perfil)
+        col = COLORES_PERFIL[perfil]
         m = modelo.labels_ == c
-        ax.scatter(P[m, 0], P[m, 1], s=16, alpha=.55, color=col, label=f"{mapa[c]} (n={conteos[c]})")
-        ax.scatter(Pc[c, 0], Pc[c, 1], marker="X", s=220, color=col, edgecolor=INK, lw=1.6, zorder=5)
-    ax.set(xlabel=f"Componente 1 ({pca.explained_variance_ratio_[0]*100:.1f}% varianza)",
-           ylabel=f"Componente 2 ({pca.explained_variance_ratio_[1]*100:.1f}% varianza)",
-           title="Proyección PCA de los perfiles metabólicos (X = centroides)")
-    ax.grid(alpha=.25); ax.legend(fontsize=8, frameon=False)
-    fig.tight_layout(); fig.savefig(os.path.join(IMG_DIR, "pca_clusters.png"), dpi=150); plt.close(fig)
+        ax.scatter(
+            P[m, 0], P[m, 1], s=18, alpha=0.55, color=col,
+            label=f"{perfil} (n={conteos[c]})",
+        )
+        ax.scatter(
+            Pc[c, 0], Pc[c, 1], marker="X", s=220, color=col,
+            edgecolor=INK, lw=1.6, zorder=5,
+        )
+    var_pc1 = round(float(pca.explained_variance_ratio_[0]) * 100, 1)
+    var_pc2 = round(float(pca.explained_variance_ratio_[1]) * 100, 1)
+    var_total = round(float(pca.explained_variance_ratio_.sum()) * 100, 1)
+    ax.set(
+        xlabel=f"Componente 1 ({var_pc1:.1f}% varianza)",
+        ylabel=f"Componente 2 ({var_pc2:.1f}% varianza)",
+        title="Proyección PCA de los perfiles metabólicos (X = centroides)",
+    )
+    ax.grid(alpha=0.25)
+    ax.legend(fontsize=8.5, frameon=False, loc="best")
+    fig.tight_layout()
+    fig.savefig(os.path.join(IMG_DIR, "pca_clusters.png"), dpi=150)
+    plt.close(fig)
+
+    # Datos ligeros de PCA para graficar al nuevo paciente en tiempo real en la web
+    orden_idx = {nombre: i for i, nombre in enumerate(PERFILES_ORDEN)}
+    pca_puntos = [
+        [round(float(P[i, 0]), 2), round(float(P[i, 1]), 2), orden_idx[mapa[int(modelo.labels_[i])]]]
+        for i in range(len(P))
+    ]
+    pca_centroides = [
+        {
+            "cluster": c,
+            "perfil": mapa[c],
+            "orden": orden_idx[mapa[c]],
+            "x": round(float(Pc[c, 0]), 3),
+            "y": round(float(Pc[c, 1]), 3),
+        }
+        for c in range(K_FINAL)
+    ]
+    pca_centroides.sort(key=lambda d: d["orden"])
+    pca_limites = {
+        "xmin": round(float(P[:, 0].min()) - 0.4, 2),
+        "xmax": round(float(P[:, 0].max()) + 0.4, 2),
+        "ymin": round(float(P[:, 1].min()) - 0.4, 2),
+        "ymax": round(float(P[:, 1].max()) + 0.4, 2),
+    }
 
     joblib.dump(scaler, os.path.join(MODELS_DIR, "scaler.joblib"))
     joblib.dump(modelo, os.path.join(MODELS_DIR, "modelo_kmeans.joblib"))
-    with open(os.path.join(MODELS_DIR, "perfiles.json"), "w", encoding="utf-8") as f:
-        json.dump({
-            "mapa_clusters": {str(k): v for k, v in mapa.items()},
-            "perfiles": PERFILES, "resumen": resumen, "tabla_k": tabla_k,
-            "k_final": K_FINAL, "silueta_final": round(float(sil), 4),
-            "inercia_final": round(float(modelo.inertia_), 2),
-            "varianza_pca": [round(float(v) * 100, 1) for v in pca.explained_variance_ratio_],
-            "n_registros": int(len(datos)),
-        }, f, ensure_ascii=False, indent=2)
+    joblib.dump(pca, os.path.join(MODELS_DIR, "pca.joblib"))
 
-    print("\nCentroides desescalados:")
+    with open(os.path.join(MODELS_DIR, "perfiles.json"), "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "mapa_clusters": {str(k): v for k, v in mapa.items()},
+                "orden_perfiles": PERFILES_ORDEN,
+                "colores": COLORES_PERFIL,
+                "perfiles": PERFILES_META,
+                "resumen": resumen,
+                "tabla_k": tabla_k,
+                "k_final": K_FINAL,
+                "silueta_final": round(sil, 4),
+                "davies_bouldin_final": round(dbi, 4),
+                "calinski_harabasz_final": round(chi, 1),
+                "inercia_final": round(float(modelo.inertia_), 2),
+                "varianza_pca": [var_pc1, var_pc2],
+                "varianza_total_pca": var_total,
+                "n_registros": total_pacientes,
+                "limpieza": stats_limpieza,
+                "pca_centroides": pca_centroides,
+                "pca_limites": pca_limites,
+                "pca_puntos": pca_puntos,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    print("\nCentroides desescalados (y validación externa post-hoc con outcome excluido del entrenamiento):")
     print(pd.DataFrame(resumen).to_string(index=False))
     print("\nArchivos guardados en /models y /static/img")
 

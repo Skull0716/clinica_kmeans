@@ -20,14 +20,16 @@ body { background: var(--papel); color: var(--tinta); font-family: var(--bs-body
 .nav-clinico a.activo { background: var(--salvia); color: var(--teal-oscuro); }
 
 .titulo { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.6rem, 3vw, 2.1rem); margin-bottom: .35rem; }
-.subtitulo { color: var(--tinta-suave); max-width: 62ch; margin: 0; }
+.subtitulo { color: var(--tinta-suave); max-width: 66ch; margin: 0; }
 
 .panel { background: var(--blanco); border: 1px solid var(--linea); border-radius: 10px; padding: 1.5rem; }
 .panel-titulo { font-size: 1.05rem; font-weight: 600; margin-bottom: 1.1rem; }
 
+.alerta-db { background: #FFF8EB; border: 1px solid #E9C77B; color: #5C4207; border-radius: 8px; padding: .85rem 1rem; font-size: .9rem; }
+
 .form-label { font-weight: 500; font-size: .93rem; margin-bottom: .3rem; }
-.form-control, .input-group-text { border-color: #B9CBC8; }
-.form-control:focus { border-color: var(--teal); box-shadow: 0 0 0 .2rem rgba(15, 92, 99, .18); }
+.form-control, .form-select, .input-group-text { border-color: #B9CBC8; }
+.form-control:focus, .form-select:focus { border-color: var(--teal); box-shadow: 0 0 0 .2rem rgba(15, 92, 99, .18); }
 .input-group-text { background: var(--salvia); color: var(--tinta-suave); font-size: .9rem; min-width: 4.4rem; justify-content: center; }
 .ayuda { font-size: .82rem; color: var(--tinta-suave); margin-top: .25rem; }
 .btn-clinico { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 500; padding: .65rem 1rem; }
@@ -36,11 +38,11 @@ body { background: var(--papel); color: var(--tinta); font-family: var(--bs-body
 
 /* Resultado */
 .resultado { border-left: 6px solid var(--perfil); }
-.resultado-cabecera { margin-bottom: 1.4rem; }
-.perfil-nombre { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.5rem, 2.6vw, 1.9rem); color: var(--tinta); margin-bottom: .4rem; }
+.resultado-cabecera { margin-bottom: 1.15rem; }
+.perfil-nombre { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.45rem, 2.5vw, 1.85rem); color: var(--tinta); margin-bottom: .4rem; }
 
-/* Escala de seguimiento: el elemento distintivo */
-.escala { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* Escala de seguimiento */
+.escala { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 1.1rem; }
 .tramo { display: flex; flex-direction: column; gap: .4rem; opacity: .42; }
 .tramo .barra { height: 10px; border-radius: 5px; background: var(--c); }
 .tramo-nombre { font-size: .76rem; line-height: 1.25; color: var(--tinta-suave); }
@@ -53,22 +55,41 @@ body { background: var(--papel); color: var(--tinta); font-family: var(--bs-body
 .dato-etq { display: block; font-size: .8rem; color: var(--tinta-suave); margin-bottom: .15rem; }
 .dato strong { font-size: 1.02rem; font-weight: 600; }
 
-.subseccion { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 .6rem; }
+.subseccion { font-size: .98rem; font-weight: 600; margin: 1.4rem 0 .65rem; }
 .recomendaciones { padding-left: 1.2rem; margin-bottom: 0; }
-.recomendaciones li { margin-bottom: .45rem; max-width: 70ch; }
+.recomendaciones li { margin-bottom: .45rem; max-width: 72ch; }
 .recomendaciones li::marker { color: var(--teal); }
+
+/* Comparativa paciente vs centroide */
+.comp-tabla { font-size: .88rem; }
+.comp-tabla td, .comp-tabla th { padding: .45rem .6rem; }
+.delta-pill { display: inline-block; font-size: .75rem; font-weight: 500; padding: .15rem .5rem; border-radius: 999px; white-space: nowrap; }
+.delta-arriba { background: #FDECEB; color: #8F1F18; }
+.delta-abajo { background: #E7F5F0; color: #196B52; }
+.delta-similar { background: var(--papel); color: var(--tinta-suave); border: 1px solid var(--linea); }
+
+/* Mapa PCA interactivo en resultado */
+.pca-box { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: .85rem; }
+.pca-canvas { width: 100%; height: 240px; display: block; background: var(--blanco); border: 1px solid var(--linea); border-radius: 6px; }
+.pca-leyenda { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .6rem; font-size: .78rem; color: var(--tinta-suave); }
+.pca-leyenda-item { display: inline-flex; align-items: center; gap: .35rem; }
+.pca-estrella { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--tinta); background: #fff; }
 
 /* Tablas */
 .tabla-clinica { --bs-table-bg: transparent; margin-bottom: 0; }
 .tabla-clinica thead th { font-size: .82rem; font-weight: 600; color: var(--tinta-suave); background: var(--papel); border-bottom: 1px solid var(--linea); white-space: nowrap; }
 .tabla-clinica td, .tabla-clinica th { padding: .65rem .8rem; }
-.tabla-clinica td { border-color: var(--linea); font-size: .93rem; }
+.tabla-clinica td { border-color: var(--linea); font-size: .92rem; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .fila-actual td { background: #E8F3F1; }
-.punto { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .55rem; }
+.punto { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .55rem; vertical-align: middle; }
+.folio-tag { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; color: var(--teal-oscuro); }
+
+.paginacion-clinica { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--linea); font-size: .85rem; color: var(--tinta-suave); }
 
 .grafica { border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
-.nota { max-width: 75ch; color: var(--tinta); margin-bottom: 0; }
+.nota { max-width: 78ch; color: var(--tinta); margin-bottom: 0; }
+.aviso-posthoc { background: var(--papel); border-left: 4px solid var(--teal); padding: .9rem 1.1rem; border-radius: 0 8px 8px 0; font-size: .92rem; }
 
 .pie { border-top: 1px solid var(--linea); background: var(--blanco); color: var(--tinta-suave); font-size: .82rem; padding: 1.1rem 0; margin-top: 2rem; }
 

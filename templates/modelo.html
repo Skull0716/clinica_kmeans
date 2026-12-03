@@ -4,81 +4,154 @@
 
 <div class="mb-4">
   <h1 class="titulo">Modelo y validación</h1>
-  <p class="subtitulo">Cómo se construyeron los perfiles con K-Means, sin etiquetas diagnósticas, y por qué se eligió k = {{ meta.k_final }}.</p>
+  <p class="subtitulo">Cómo se construyeron los perfiles con K-Means, sin etiquetas diagnósticas, y cómo se validó la segmentación con k = {{ meta.k_final }}.</p>
 </div>
 
 <section class="panel mb-4">
   <h2 class="panel-titulo">Datos y preprocesamiento</h2>
   <div class="row g-3">
-    <div class="col-md-3"><div class="dato"><span class="dato-etq">Pacientes en el modelo</span><strong>{{ meta.n_registros }}</strong></div></div>
-    <div class="col-md-3"><div class="dato"><span class="dato-etq">Variables</span><strong>Edad, BMI, glucosa, presión</strong></div></div>
-    <div class="col-md-3"><div class="dato"><span class="dato-etq">Silueta del modelo final</span><strong>{{ meta.silueta_final }}</strong></div></div>
-    <div class="col-md-3"><div class="dato"><span class="dato-etq">Inercia del modelo final</span><strong>{{ meta.inercia_final }}</strong></div></div>
+    <div class="col-6 col-md-3">
+      <div class="dato">
+        <span class="dato-etq">Pacientes en el modelo</span>
+        <strong>{{ meta.n_registros }}</strong>
+        {% if meta.limpieza %}
+        <span class="ayuda d-block">de {{ meta.limpieza.n_crudo }} registros iniciales</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="dato">
+        <span class="dato-etq">Silueta (k = {{ meta.k_final }})</span>
+        <strong>{{ meta.silueta_final }}</strong>
+        <span class="ayuda d-block">Mayor es mejor</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="dato">
+        <span class="dato-etq">Davies-Bouldin</span>
+        <strong>{{ meta.davies_bouldin_final }}</strong>
+        <span class="ayuda d-block">Menor es mejor</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="dato">
+        <span class="dato-etq">Calinski-Harabasz</span>
+        <strong>{{ meta.calinski_harabasz_final }}</strong>
+        <span class="ayuda d-block">Inercia: {{ meta.inercia_final }}</span>
+      </div>
+    </div>
   </div>
+
   <ul class="recomendaciones mt-3 mb-0">
-    <li>Dataset Pima Indians Diabetes con la columna <em>outcome</em> eliminada antes de cargar a MySQL.</li>
-    <li>Los ceros biológicamente imposibles en glucosa, presión arterial y BMI se trataron como nulos y se imputaron con la mediana.</li>
-    <li>Los valores atípicos se descartaron con el criterio de 1.5 veces el rango intercuartílico.</li>
-    <li>Las variables se estandarizaron con StandardScaler, porque K-Means usa distancia euclidiana.</li>
-    <li>La presión arterial del dataset corresponde a la presión diastólica.</li>
+    <li>Dataset <em>Pima Indians Diabetes</em> con la columna <code>outcome</code> eliminada antes de cargar los datos a MySQL (aprendizaje 100 % no supervisado).</li>
+    <li>
+      Ceros biológicamente imposibles tratados como nulos e imputados con la mediana
+      {% if meta.limpieza %}
+      (<strong>{{ meta.limpieza.total_ceros_imputados }}</strong> valores en total:
+      {{ meta.limpieza.ceros_imputados.glucosa }} en glucosa,
+      {{ meta.limpieza.ceros_imputados.presion_arterial }} en presión arterial y
+      {{ meta.limpieza.ceros_imputados.bmi }} en BMI).
+      {% else %}.{% endif %}
+    </li>
+    <li>
+      Filtro por rangos fisiológicos consistentes con el formulario web
+      {% if meta.limpieza %}
+      (solo se descartaron <strong>{{ meta.limpieza.fuera_rango_eliminados }}</strong> registros fuera de rango extremo, preservando adultos mayores y casos reales de alto riesgo metabólico).
+      {% else %}.{% endif %}
+    </li>
+    <li>Variables de entrada estandarizadas con <code>StandardScaler</code>: edad, BMI, glucosa y presión arterial diastólica.</li>
   </ul>
 </section>
 
 <section class="panel mb-4">
   <h2 class="panel-titulo">Justificación de k</h2>
-  <img class="img-fluid grafica" src="{{ url_for('static', filename='img/codo_silueta.png') }}" alt="Método del codo y coeficiente de silueta para k de 2 a 10">
+  <img class="img-fluid grafica" src="{{ url_for('static', filename='img/codo_silueta.png') }}" alt="Método del codo, coeficiente de silueta e índice Davies-Bouldin para k de 2 a 10">
   <div class="table-responsive mt-3">
     <table class="table tabla-clinica align-middle mb-3">
-      <thead><tr><th class="num">k</th><th class="num">Inercia</th><th class="num">Silueta</th></tr></thead>
+      <thead>
+        <tr>
+          <th class="num">k</th>
+          <th class="num">Inercia</th>
+          <th class="num">Silueta</th>
+          <th class="num">Davies-Bouldin</th>
+          <th class="num">Calinski-Harabasz</th>
+        </tr>
+      </thead>
       <tbody>
         {% for t in meta.tabla_k %}
         <tr class="{{ 'fila-actual' if t.k == meta.k_final }}">
-          <td class="num">{{ t.k }}</td><td class="num">{{ t.inercia }}</td><td class="num">{{ t.silueta }}</td>
+          <td class="num">{{ t.k }}</td>
+          <td class="num">{{ t.inercia }}</td>
+          <td class="num">{{ t.silueta }}</td>
+          <td class="num">{{ t.davies_bouldin }}</td>
+          <td class="num">{{ t.calinski_harabasz }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   <p class="nota">
-    La inercia baja de forma continua y no muestra un codo pronunciado. La silueta es más alta con k = 2
-    ({{ meta.tabla_k[0].silueta }}), que separa de forma general a los pacientes de menor y mayor riesgo, pero esa
-    división es demasiado gruesa para asignar planes preventivos distintos. Se eligió k = {{ meta.k_final }}
-    porque el proyecto requiere cuatro perfiles clínicos interpretables y es donde la reducción de inercia
-    todavía es apreciable. La contrapartida es una silueta de {{ meta.silueta_final }}: los grupos se
-    traslapan en parte, algo esperable en biomarcadores que varían de forma continua. Por eso el sistema
-    muestra la distancia al centroide como indicador de qué tan típico es cada paciente.
+    La inercia desciende de forma suave sin un codo agudo. La silueta alcanza su máximo en k = 2
+    ({{ meta.tabla_k[0].silueta }}), lo que solo dividiría a la población en bajo y alto riesgo.
+    Se eligió k = {{ meta.k_final }} para diferenciar cuatro perfiles clínicos accionables mientras el índice
+    Davies-Bouldin mejora frente a k = 2 y k = 3 ({{ meta.davies_bouldin_final }} vs {{ meta.tabla_k[0].davies_bouldin }}).
+    Como los biomarcadores metabólicos varían de forma continua y presentan traslape natural
+    (silueta = {{ meta.silueta_final }}), el sistema complementa cada asignación con la distancia al centroide
+    y la proyección PCA del paciente.
   </p>
 </section>
 
 <section class="panel mb-4">
-  <h2 class="panel-titulo">Perfiles descubiertos</h2>
+  <h2 class="panel-titulo">Perfiles descubiertos (tabla comparativa de centroides)</h2>
   <div class="table-responsive">
     <table class="table tabla-clinica align-middle mb-0">
       <thead>
-        <tr><th>Perfil</th><th class="num">Pacientes</th><th class="num">Edad</th><th class="num">BMI</th>
-            <th class="num">Glucosa</th><th class="num">Presión</th></tr>
+        <tr>
+          <th>Perfil</th>
+          <th class="num">Pacientes</th>
+          <th class="num">% cohorte</th>
+          <th class="num">Edad</th>
+          <th class="num">BMI</th>
+          <th class="num">Glucosa</th>
+          <th class="num">Presión diastólica</th>
+        </tr>
       </thead>
       <tbody>
         {% for r in meta.resumen %}
         <tr>
           <td><span class="punto" style="background: {{ COLORES[r.perfil] }}"></span>{{ r.perfil }}</td>
-          <td class="num">{{ r.pacientes }}</td><td class="num">{{ r.edad }}</td><td class="num">{{ r.bmi }}</td>
-          <td class="num">{{ r.glucosa }}</td><td class="num">{{ r.presion_arterial }}</td>
+          <td class="num">{{ r.pacientes }}</td>
+          <td class="num">{{ '%.1f' % r.porcentaje }} %</td>
+          <td class="num">{{ r.edad }}</td>
+          <td class="num">{{ r.bmi }}</td>
+          <td class="num">{{ r.glucosa }}</td>
+          <td class="num">{{ r.presion_arterial }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <p class="ayuda mt-2 mb-0">Promedios de cada centroide en unidades originales: años, kg/m², mg/dL y mm Hg.</p>
+  <p class="ayuda mt-2 mb-3">Promedios de cada centroide en unidades originales: años, kg/m², mg/dL y mm Hg.</p>
+
+  <div class="aviso-posthoc">
+    <strong>Auditoría externa post-hoc (referencia académica):</strong>
+    Aunque la columna <code>outcome</code> se descartó antes de cargar a MySQL y <strong>nunca</strong> intervino en el
+    entrenamiento, al revisar a posteriori los clústeres descubiertos la prevalencia observada crece de forma
+    monótona conforme sube el nivel de seguimiento:
+    {% for r in meta.resumen %}
+      <strong>{{ r.perfil }}</strong> ({{ '%.1f' % r.prevalencia_posthoc }} %){% if not loop.last %} &rarr; {% endif %}
+    {% endfor %}.
+  </div>
 </section>
 
 <section class="panel">
   <h2 class="panel-titulo">Proyección de los clústeres</h2>
   <img class="img-fluid grafica" src="{{ url_for('static', filename='img/pca_clusters.png') }}" alt="Proyección PCA en dos dimensiones de los cuatro clústeres">
   <p class="nota mt-3 mb-0">
-    PCA con dos componentes, usado solo para graficar: retiene {{ meta.varianza_pca[0] + meta.varianza_pca[1] }} % de la
-    varianza ({{ meta.varianza_pca[0] }} % y {{ meta.varianza_pca[1] }} %). El modelo se entrena con las cuatro
-    variables completas.
+    PCA con dos componentes (<code>n_components=2</code>), aplicado únicamente para proyección y visualización:
+    retiene <strong>{{ '%.1f' % meta.varianza_total_pca }} %</strong> de la varianza total
+    ({{ '%.1f' % meta.varianza_pca[0] }} % en PC1 y {{ '%.1f' % meta.varianza_pca[1] }} % en PC2).
+    El algoritmo K-Means se entrena y evalúa sobre las cuatro variables estandarizadas completas.
   </p>
 </section>
 {% endblock %}
