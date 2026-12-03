@@ -1,0 +1,139 @@
+{
+  "mapa_clusters": {
+    "1": "Metabolismo Óptimo",
+    "2": "Resistencia Glucémica Temprana",
+    "3": "Riesgo Hipertensivo y Sobrepeso",
+    "0": "Seguimiento Prioritario"
+  },
+  "perfiles": {
+    "Metabolismo Óptimo": {
+      "descripcion": "Población joven con indicadores metabólicos dentro de rangos saludables.",
+      "nivel": "Seguimiento rutinario",
+      "recomendaciones": [
+        "Mantener 150 minutos semanales de actividad física moderada.",
+        "Conservar una alimentación variada, rica en fibra y baja en azúcares añadidos.",
+        "Repetir tamizaje de glucosa y presión arterial una vez al año."
+      ]
+    },
+    "Resistencia Glucémica Temprana": {
+      "descripcion": "Adultos con glucosa elevada sin otros marcadores graves: posible resistencia a la insulina inicial.",
+      "nivel": "Seguimiento preventivo",
+      "recomendaciones": [
+        "Reducir bebidas azucaradas y harinas refinadas; priorizar carbohidratos de bajo índice glucémico.",
+        "Caminar 30 minutos después de las comidas principales.",
+        "Solicitar glucosa en ayunas y hemoglobina glucosilada (HbA1c) cada 6 meses."
+      ]
+    },
+    "Riesgo Hipertensivo y Sobrepeso": {
+      "descripcion": "Perfil con presión arterial y BMI elevados que aumenta el riesgo cardiovascular.",
+      "nivel": "Seguimiento reforzado",
+      "recomendaciones": [
+        "Disminuir el consumo de sodio (menos de 5 g de sal al día) y alimentos ultraprocesados.",
+        "Plan de reducción gradual de peso (5–10 % en 6 meses) con acompañamiento nutricional.",
+        "Medir la presión arterial en casa y registrar las lecturas semanalmente."
+      ]
+    },
+    "Seguimiento Prioritario": {
+      "descripcion": "Combinación de edad avanzada con glucosa, presión y BMI altos: mayor riesgo metabólico global.",
+      "nivel": "Seguimiento prioritario",
+      "recomendaciones": [
+        "Agendar valoración médica integral en las próximas semanas.",
+        "Evaluación de perfil lipídico, función renal y electrocardiograma.",
+        "Plan conjunto de nutrición, actividad física supervisada y control mensual."
+      ]
+    }
+  },
+  "resumen": [
+    {
+      "cluster": 1,
+      "perfil": "Metabolismo Óptimo",
+      "pacientes": 259,
+      "edad": 25.9,
+      "bmi": 27.7,
+      "glucosa": 105.3,
+      "presion_arterial": 63.1
+    },
+    {
+      "cluster": 2,
+      "perfil": "Resistencia Glucémica Temprana",
+      "pacientes": 128,
+      "edad": 32.6,
+      "bmi": 37.5,
+      "glucosa": 164.0,
+      "presion_arterial": 73.8
+    },
+    {
+      "cluster": 3,
+      "perfil": "Riesgo Hipertensivo y Sobrepeso",
+      "pacientes": 231,
+      "edad": 30.5,
+      "bmi": 35.3,
+      "glucosa": 107.1,
+      "presion_arterial": 77.4
+    },
+    {
+      "cluster": 0,
+      "perfil": "Seguimiento Prioritario",
+      "pacientes": 121,
+      "edad": 51.8,
+      "bmi": 30.2,
+      "glucosa": 137.7,
+      "presion_arterial": 78.6
+    }
+  ],
+  "tabla_k": [
+    {
+      "k": 2,
+      "inercia": 2096.01,
+      "silueta": 0.2734
+    },
+    {
+      "k": 3,
+      "inercia": 1749.04,
+      "silueta": 0.2452
+    },
+    {
+      "k": 4,
+      "inercia": 1509.71,
+      "silueta": 0.2282
+    },
+    {
+      "k": 5,
+      "inercia": 1359.47,
+      "silueta": 0.2027
+    },
+    {
+      "k": 6,
+      "inercia": 1225.73,
+      "silueta": 0.2125
+    },
+    {
+      "k": 7,
+      "inercia": 1121.11,
+      "silueta": 0.2189
+    },
+    {
+      "k": 8,
+      "inercia": 1039.09,
+      "silueta": 0.2208
+    },
+    {
+      "k": 9,
+      "inercia": 977.81,
+      "silueta": 0.2203
+    },
+    {
+      "k": 10,
+      "inercia": 929.15,
+      "silueta": 0.2155
+    }
+  ],
+  "k_final": 4,
+  "silueta_final": 0.2282,
+  "inercia_final": 1509.71,
+  "varianza_pca": [
+    42.5,
+    23.6
+  ],
+  "n_registros": 739
+}

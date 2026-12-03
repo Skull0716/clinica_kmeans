@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block contenido %}
+
+<div class="mb-4 d-flex justify-content-between align-items-end flex-wrap gap-2">
+  <div>
+    <h1 class="titulo mb-1">Evaluación metabólica preventiva</h1>
+    <p class="subtitulo mb-0">Registra los biomarcadores del paciente para ubicarlo en uno de los cuatro perfiles de seguimiento.</p>
+  </div>
+  <a href="{{ url_for('pagina_modelo') }}" class="btn btn-sm btn-outline-secondary">
+    Ver validación K-Means y PCA &rarr;
+  </a>
+</div>
+
+<div class="row g-4">
+  <!-- Formulario -->
+  <div class="col-lg-5">
+    <section class="panel">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="panel-titulo mb-0">Ficha del paciente</h2>
+        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnLimpiar">Limpiar</button>
+      </div>
+
+      <!-- Casos de prueba rápida para demostración -->
+      <div class="mb-3">
+        <span class="ayuda d-block mb-1">Autocompletar caso clínico de prueba:</span>
+        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Casos de prueba">
+          <button type="button" class="btn btn-outline-secondary preset-btn" data-edad="24" data-bmi="22.4" data-glucosa="88" data-pa="68">Óptimo</button>
+          <button type="button" class="btn btn-outline-secondary preset-btn" data-edad="36" data-bmi="27.5" data-glucosa="148" data-pa="72">Glucémico</button>
+          <button type="button" class="btn btn-outline-secondary preset-btn" data-edad="44" data-bmi="36.2" data-glucosa="108" data-pa="92">Hipertensivo</button>
+          <button type="button" class="btn btn-outline-secondary preset-btn" data-edad="56" data-bmi="35.8" data-glucosa="176" data-pa="90">Prioritario</button>
+        </div>
+      </div>
+
+      <form method="post" action="{{ url_for('evaluar') }}" id="formEvaluacion" novalidate>
+        {% set campos = [
+          ('edad', 'años', '1'),
+          ('bmi', 'kg/m²', '0.1'),
+          ('glucosa', 'mg/dL', '0.1'),
+          ('presion_arterial', 'mm Hg', '0.1')
+        ] %}
+        {% for campo, unidad, paso in campos %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-baseline">
+            <label class="form-label mb-1" for="{{ campo }}">{{ ETIQUETAS[campo] }}</label>
+            <span class="badge rounded-pill bg-light text-dark border" id="badge_{{ campo }}" style="font-weight: 500; font-size: 0.72rem;"></span>
+          </div>
+          <div class="input-group {{ 'has-validation' if errores.get(campo) }}">
+            <input type="number" inputmode="decimal" step="{{ paso }}"
+                   min="{{ RANGOS[campo][0] }}" max="{{ RANGOS[campo][1] }}"
+                   class="form-control {{ 'is-invalid' if errores.get(campo) }}"
+                   id="{{ campo }}" name="{{ campo }}" required
+                   placeholder="Ej. {{ '32' if campo == 'edad' else ('26.5' if campo == 'bmi' else ('105' if campo == 'glucosa' else '76')) }}"
+                   value="{{ valores.get(campo, '') }}">
+            <span class="input-group-text">{{ unidad }}</span>
+            <div class="invalid-feedback" id="err_{{ campo }}">{{ errores.get(campo, 'Valor fuera de rango.') }}</div>
+          </div>
+          <div class="ayuda">Rango admitido: {{ '%g' % RANGOS[campo][0] }} a {{ '%g' % RANGOS[campo][1] }} {{ unidad }}</div>
+        </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-clinico w-100 mt-2" id="btnSubmit">Asignar perfil</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Resultado -->
+  <div class="col-lg-7" id="resultado">
+    {% if resultado %}
+    {% set color = COLORES[resultado.perfil] %}
+    <section class="panel resultado" style="--perfil: {{ color }}">
+      <div class="resultado-cabecera d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="ayuda mb-1">Perfil asignado en la consulta #{{ resultado.id }}</div>
+          <h2 class="perfil-nombre">{{ resultado.perfil }}</h2>
+          <p class="mb-0">{{ resultado.descripcion }}</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="btnCopiar" title="Copiar plan preventivo">
+          Copiar plan
+        </button>
+      </div>
+
+      <!-- Resumen de biomarcadores evaluados -->
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <span class="badge bg-light text-dark border">Edad: {{ resultado.edad }} años</span>
+        <span class="badge bg-light text-dark border">BMI: {{ '%.1f' % resultado.bmi }} kg/m²</span>
+        <span class="badge bg-light text-dark border">Glucosa: {{ '%.0f' % resultado.glucosa }} mg/dL</span>
+        <span class="badge bg-light text-dark border">Presión: {{ '%.0f' % resultado.presion_arterial }} mm Hg</span>
+      </div>
+
+      <div class="escala" role="img" aria-label="Posición en la escala de seguimiento">
+        {% for nombre in ORDEN %}
+        <div class="tramo {{ 'activo' if loop.index0 == resultado.posicion }}" style="--c: {{ COLORES[nombre] }}">
+          <span class="barra"></span>
+          <span class="tramo-nombre">{{ nombre }}</span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-sm-6">
+          <div class="dato"><span class="dato-etq">Nivel de seguimiento</span><strong>{{ resultado.nivel }}</strong></div>
+        </div>
+        <div class="col-sm-6">
+          <div class="dato">
+            <span class="dato-etq">Distancia al centroide</span>
+            <strong>{{ '%.2f' % resultado.distancia_centroide }}</strong>
+            <span class="ayuda d-block">Clúster {{ resultado.cluster }}. Un valor menor indica mayor cercanía al perfil típico.</span>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="subseccion">Recomendaciones de hábitos</h3>
+      <ul class="recomendaciones" id="listaRecomendaciones">
+        {% for r in resultado.recomendaciones %}<li>{{ r }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% else %}
+    <section class="panel vacio">
+      <h2 class="panel-titulo">Sin evaluación activa</h2>
+      <p class="mb-3">Completa la ficha o elige un <strong>caso de prueba</strong> y selecciona <strong>Asignar perfil</strong>. Aquí verás el diagnóstico preventivo, la distancia al centroide y las recomendaciones personalizadas.</p>
+      <div class="escala">
+        {% for nombre in ORDEN %}
+        <div class="tramo" style="--c: {{ COLORES[nombre] }}">
+          <span class="barra"></span><span class="tramo-nombre">{{ nombre }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Historial -->
+<section class="panel mt-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="panel-titulo mb-0">Historial de consultas</h2>
+      <span class="ayuda">{{ total }} registro(s) en MySQL{% if total > filas|length %}. Mostrando los {{ filas|length }} más recientes.{% endif %}</span>
+    </div>
+    {% if filas %}
+    <div style="min-width: 240px;">
+      <input type="search" id="filtroHistorial" class="form-control form-control-sm" placeholder="Filtrar por perfil o fecha...">
+    </div>
+    {% endif %}
+  </div>
+
+  {% if filas %}
+  <div class="table-responsive">
+    <table class="table tabla-clinica table-hover align-middle" id="tablaHistorial">
+      <thead>
+        <tr>
+          <th>Fecha</th><th class="num">Edad</th><th class="num">BMI</th>
+          <th class="num">Glucosa</th><th class="num">Presión</th>
+          <th>Perfil</th><th class="num">Clúster</th><th class="num">Distancia</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        <tr class="{{ 'fila-actual' if resultado and resultado.id == f.id }}">
+          <td>{{ f.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+          <td class="num">{{ f.edad }}</td>
+          <td class="num">{{ '%.1f' % f.bmi }}</td>
+          <td class="num">{{ '%.0f' % f.glucosa }}</td>
+          <td class="num">{{ '%.0f' % f.presion_arterial }}</td>
+          <td><span class="punto" style="background: {{ COLORES[f.perfil] }}"></span>{{ f.perfil }}</td>
+          <td class="num">{{ f.cluster }}</td>
+          <td class="num">{{ '%.2f' % f.distancia_centroide }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('index', consulta=f.id) }}#resultado" class="btn btn-sm btn-link text-decoration-none p-0">Ver</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="mb-0 ayuda">Aún no hay consultas. La primera evaluación quedará registrada aquí automáticamente.</p>
+  {% endif %}
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const campos = ["edad", "bmi", "glucosa", "presion_arterial"];
+
+  // 1. Etiquetas clínicas orientativas en tiempo real
+  function actualizarBadge(id, val) {
+    const badge = document.getElementById("badge_" + id);
+    if (!badge) return;
+    if (isNaN(val) || val === "") { badge.textContent = ""; return; }
+
+    let texto = "";
+    if (id === "bmi") {
+      if (val < 18.5) texto = "Bajo peso";
+      else if (val < 25) texto = "Normopeso";
+      else if (val < 30) texto = "Sobrepeso";
+      else texto = "Obesidad";
+    } else if (id === "glucosa") {
+      if (val < 100) texto = "Normal";
+      else if (val < 126) texto = "Elevada";
+      else texto = "Rango alto";
+    } else if (id === "presion_arterial") {
+      if (val < 80) texto = "Normal";
+      else if (val < 90) texto = "Limítrofe";
+      else texto = "Alta";
+    }
+    badge.textContent = texto;
+  }
+
+  // 2. Validación en vivo de rangos min/max
+  function validarInput(input) {
+    const val = parseFloat(input.value);
+    const min = parseFloat(input.min);
+    const max = parseFloat(input.max);
+    actualizarBadge(input.id, val);
+
+    if (input.value === "") {
+      input.classList.remove("is-invalid");
+      return true;
+    }
+    const esEnteroInvalido = input.id === "edad" && !Number.isInteger(val);
+    if (isNaN(val) || val < min || val > max || esEnteroInvalido) {
+      input.classList.add("is-invalid");
+      return false;
+    }
+    input.classList.remove("is-invalid");
+    return true;
+  }
+
+  campos.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("input", () => validarInput(el));
+      if (el.value) validarInput(el);
+    }
+  });
+
+  // 3. Botones de casos de prueba rápida
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mapa = {
+        edad: btn.dataset.edad,
+        bmi: btn.dataset.bmi,
+        glucosa: btn.dataset.glucosa,
+        presion_arterial: btn.dataset.pa
+      };
+      Object.entries(mapa).forEach(([k, v]) => {
+        const input = document.getElementById(k);
+        if (input) { input.value = v; validarInput(input); }
+      });
+    });
+  });
+
+  // 4. Botón limpiar formulario
+  const btnLimpiar = document.getElementById("btnLimpiar");
+  if (btnLimpiar) {
+    btnLimpiar.addEventListener("click", () => {
+      campos.forEach(id => {
+        const input = document.getElementById(id);
+        if (input) { input.value = ""; input.classList.remove("is-invalid"); actualizarBadge(id, ""); }
+      });
+    });
+  }
+
+  // 5. Evitar doble envío y validar antes de mandar
+  const form = document.getElementById("formEvaluacion");
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      let ok = true;
+      campos.forEach(id => {
+        const input = document.getElementById(id);
+        if (!input.value || !validarInput(input)) {
+          input.classList.add("is-invalid");
+          ok = false;
+        }
+      });
+      if (!ok) {
+        e.preventDefault();
+        return;
+      }
+      const btn = document.getElementById("btnSubmit");
+      btn.disabled = true;
+      btn.textContent = "Calculando perfil...";
+    });
+  }
+
+  // 6. Copiar recomendaciones al portapapeles
+  const btnCopiar = document.getElementById("btnCopiar");
+  if (btnCopiar) {
+    btnCopiar.addEventListener("click", () => {
+      const perfil = document.querySelector(".perfil-nombre")?.textContent.trim() || "";
+      const items = Array.from(document.querySelectorAll("#listaRecomendaciones li"))
+        .map(li => "- " + li.textContent.trim()).join("\n");
+      navigator.clipboard.writeText(`Perfil Preventivo: ${perfil}\nRecomendaciones:\n${items}`);
+      btnCopiar.textContent = "¡Copiado!";
+      setTimeout(() => btnCopiar.textContent = "Copiar plan", 2000);
+    });
+  }
+
+  // 7. Filtro instantáneo del historial
+  const filtro = document.getElementById("filtroHistorial");
+  if (filtro) {
+    filtro.addEventListener("input", () => {
+      const q = filtro.value.toLowerCase();
+      document.querySelectorAll("#tablaHistorial tbody tr").forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+  }
+});
+</script>
+{% endblock %}

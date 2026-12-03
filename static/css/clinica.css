@@ -1,0 +1,81 @@
+:root {
+  --teal: #0F5C63;
+  --teal-oscuro: #0B454B;
+  --tinta: #16282B;
+  --tinta-suave: #51666A;
+  --papel: #F3F7F6;
+  --blanco: #FFFFFF;
+  --linea: #D5E1DF;
+  --salvia: #E3EEEC;
+  --bs-body-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body { background: var(--papel); color: var(--tinta); font-family: var(--bs-body-font-family); line-height: 1.55; }
+
+.topbar { background: var(--blanco); border-bottom: 1px solid var(--linea); padding: .8rem 0; }
+.brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; color: var(--tinta);
+  font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: 1.15rem; }
+.nav-clinico { display: flex; gap: .25rem; }
+.nav-clinico a { text-decoration: none; color: var(--tinta-suave); padding: .4rem .85rem; border-radius: 6px; font-weight: 500; font-size: .95rem; }
+.nav-clinico a:hover { background: var(--salvia); color: var(--teal-oscuro); }
+.nav-clinico a.activo { background: var(--salvia); color: var(--teal-oscuro); }
+
+.titulo { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.6rem, 3vw, 2.1rem); margin-bottom: .35rem; }
+.subtitulo { color: var(--tinta-suave); max-width: 62ch; margin: 0; }
+
+.panel { background: var(--blanco); border: 1px solid var(--linea); border-radius: 10px; padding: 1.5rem; }
+.panel-titulo { font-size: 1.05rem; font-weight: 600; margin-bottom: 1.1rem; }
+
+.form-label { font-weight: 500; font-size: .93rem; margin-bottom: .3rem; }
+.form-control, .input-group-text { border-color: #B9CBC8; }
+.form-control:focus { border-color: var(--teal); box-shadow: 0 0 0 .2rem rgba(15, 92, 99, .18); }
+.input-group-text { background: var(--salvia); color: var(--tinta-suave); font-size: .9rem; min-width: 4.4rem; justify-content: center; }
+.ayuda { font-size: .82rem; color: var(--tinta-suave); margin-top: .25rem; }
+.btn-clinico { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 500; padding: .65rem 1rem; }
+.btn-clinico:hover, .btn-clinico:focus-visible { background: var(--teal-oscuro); border-color: var(--teal-oscuro); color: #fff; }
+.btn-clinico:focus-visible { box-shadow: 0 0 0 .2rem rgba(15, 92, 99, .35); }
+
+/* Resultado */
+.resultado { border-left: 6px solid var(--perfil); }
+.resultado-cabecera { margin-bottom: 1.4rem; }
+.perfil-nombre { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.5rem, 2.6vw, 1.9rem); color: var(--tinta); margin-bottom: .4rem; }
+
+/* Escala de seguimiento: el elemento distintivo */
+.escala { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tramo { display: flex; flex-direction: column; gap: .4rem; opacity: .42; }
+.tramo .barra { height: 10px; border-radius: 5px; background: var(--c); }
+.tramo-nombre { font-size: .76rem; line-height: 1.25; color: var(--tinta-suave); }
+.tramo.activo { opacity: 1; }
+.tramo.activo .barra { height: 16px; margin-top: -3px; box-shadow: 0 0 0 2px var(--blanco), 0 0 0 4px var(--c); }
+.tramo.activo .tramo-nombre { color: var(--tinta); font-weight: 600; }
+.vacio .tramo { opacity: .75; }
+
+.dato { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: .8rem 1rem; height: 100%; }
+.dato-etq { display: block; font-size: .8rem; color: var(--tinta-suave); margin-bottom: .15rem; }
+.dato strong { font-size: 1.02rem; font-weight: 600; }
+
+.subseccion { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 .6rem; }
+.recomendaciones { padding-left: 1.2rem; margin-bottom: 0; }
+.recomendaciones li { margin-bottom: .45rem; max-width: 70ch; }
+.recomendaciones li::marker { color: var(--teal); }
+
+/* Tablas */
+.tabla-clinica { --bs-table-bg: transparent; margin-bottom: 0; }
+.tabla-clinica thead th { font-size: .82rem; font-weight: 600; color: var(--tinta-suave); background: var(--papel); border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.tabla-clinica td, .tabla-clinica th { padding: .65rem .8rem; }
+.tabla-clinica td { border-color: var(--linea); font-size: .93rem; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.fila-actual td { background: #E8F3F1; }
+.punto { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .55rem; }
+
+.grafica { border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
+.nota { max-width: 75ch; color: var(--tinta); margin-bottom: 0; }
+
+.pie { border-top: 1px solid var(--linea); background: var(--blanco); color: var(--tinta-suave); font-size: .82rem; padding: 1.1rem 0; margin-top: 2rem; }
+
+@media (max-width: 575px) {
+  .topbar .container { flex-direction: column; gap: .6rem; align-items: flex-start !important; }
+  .escala { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn-clinico, .nav-clinico a { transition: background-color .15s ease; }
+}

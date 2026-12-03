@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block titulo %}Modelo y validación · Perfilador Metabólico{% endblock %}
+{% block contenido %}
+
+<div class="mb-4">
+  <h1 class="titulo">Modelo y validación</h1>
+  <p class="subtitulo">Cómo se construyeron los perfiles con K-Means, sin etiquetas diagnósticas, y por qué se eligió k = {{ meta.k_final }}.</p>
+</div>
+
+<section class="panel mb-4">
+  <h2 class="panel-titulo">Datos y preprocesamiento</h2>
+  <div class="row g-3">
+    <div class="col-md-3"><div class="dato"><span class="dato-etq">Pacientes en el modelo</span><strong>{{ meta.n_registros }}</strong></div></div>
+    <div class="col-md-3"><div class="dato"><span class="dato-etq">Variables</span><strong>Edad, BMI, glucosa, presión</strong></div></div>
+    <div class="col-md-3"><div class="dato"><span class="dato-etq">Silueta del modelo final</span><strong>{{ meta.silueta_final }}</strong></div></div>
+    <div class="col-md-3"><div class="dato"><span class="dato-etq">Inercia del modelo final</span><strong>{{ meta.inercia_final }}</strong></div></div>
+  </div>
+  <ul class="recomendaciones mt-3 mb-0">
+    <li>Dataset Pima Indians Diabetes con la columna <em>outcome</em> eliminada antes de cargar a MySQL.</li>
+    <li>Los ceros biológicamente imposibles en glucosa, presión arterial y BMI se trataron como nulos y se imputaron con la mediana.</li>
+    <li>Los valores atípicos se descartaron con el criterio de 1.5 veces el rango intercuartílico.</li>
+    <li>Las variables se estandarizaron con StandardScaler, porque K-Means usa distancia euclidiana.</li>
+    <li>La presión arterial del dataset corresponde a la presión diastólica.</li>
+  </ul>
+</section>
+
+<section class="panel mb-4">
+  <h2 class="panel-titulo">Justificación de k</h2>
+  <img class="img-fluid grafica" src="{{ url_for('static', filename='img/codo_silueta.png') }}" alt="Método del codo y coeficiente de silueta para k de 2 a 10">
+  <div class="table-responsive mt-3">
+    <table class="table tabla-clinica align-middle mb-3">
+      <thead><tr><th class="num">k</th><th class="num">Inercia</th><th class="num">Silueta</th></tr></thead>
+      <tbody>
+        {% for t in meta.tabla_k %}
+        <tr class="{{ 'fila-actual' if t.k == meta.k_final }}">
+          <td class="num">{{ t.k }}</td><td class="num">{{ t.inercia }}</td><td class="num">{{ t.silueta }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="nota">
+    La inercia baja de forma continua y no muestra un codo pronunciado. La silueta es más alta con k = 2
+    ({{ meta.tabla_k[0].silueta }}), que separa de forma general a los pacientes de menor y mayor riesgo, pero esa
+    división es demasiado gruesa para asignar planes preventivos distintos. Se eligió k = {{ meta.k_final }}
+    porque el proyecto requiere cuatro perfiles clínicos interpretables y es donde la reducción de inercia
+    todavía es apreciable. La contrapartida es una silueta de {{ meta.silueta_final }}: los grupos se
+    traslapan en parte, algo esperable en biomarcadores que varían de forma continua. Por eso el sistema
+    muestra la distancia al centroide como indicador de qué tan típico es cada paciente.
+  </p>
+</section>
+
+<section class="panel mb-4">
+  <h2 class="panel-titulo">Perfiles descubiertos</h2>
+  <div class="table-responsive">
+    <table class="table tabla-clinica align-middle mb-0">
+      <thead>
+        <tr><th>Perfil</th><th class="num">Pacientes</th><th class="num">Edad</th><th class="num">BMI</th>
+            <th class="num">Glucosa</th><th class="num">Presión</th></tr>
+      </thead>
+      <tbody>
+        {% for r in meta.resumen %}
+        <tr>
+          <td><span class="punto" style="background: {{ COLORES[r.perfil] }}"></span>{{ r.perfil }}</td>
+          <td class="num">{{ r.pacientes }}</td><td class="num">{{ r.edad }}</td><td class="num">{{ r.bmi }}</td>
+          <td class="num">{{ r.glucosa }}</td><td class="num">{{ r.presion_arterial }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="ayuda mt-2 mb-0">Promedios de cada centroide en unidades originales: años, kg/m², mg/dL y mm Hg.</p>
+</section>
+
+<section class="panel">
+  <h2 class="panel-titulo">Proyección de los clústeres</h2>
+  <img class="img-fluid grafica" src="{{ url_for('static', filename='img/pca_clusters.png') }}" alt="Proyección PCA en dos dimensiones de los cuatro clústeres">
+  <p class="nota mt-3 mb-0">
+    PCA con dos componentes, usado solo para graficar: retiene {{ meta.varianza_pca[0] + meta.varianza_pca[1] }} % de la
+    varianza ({{ meta.varianza_pca[0] }} % y {{ meta.varianza_pca[1] }} %). El modelo se entrena con las cuatro
+    variables completas.
+  </p>
+</section>
+{% endblock %}
