@@ -1,315 +1,396 @@
 {% extends "base.html" %}
 {% block contenido %}
 
-<div class="mb-4 d-flex justify-content-between align-items-end flex-wrap gap-2">
-  <div>
-    <h1 class="titulo mb-1">Evaluación metabólica preventiva</h1>
-    <p class="subtitulo mb-0">Registra los biomarcadores del paciente para ubicarlo en uno de los cuatro perfiles de seguimiento.</p>
-  </div>
-  <a href="{{ url_for('pagina_modelo') }}" class="btn btn-sm btn-outline-secondary">
-    Ver validación K-Means y PCA &rarr;
-  </a>
-</div>
-
-{% if db_error %}
-<div class="alerta-db mb-4" role="alert">
-  <strong>Aviso de base de datos:</strong> {{ db_error }}
-</div>
-{% endif %}
-
-<div class="row g-4">
-  <!-- Formulario -->
-  <div class="col-lg-5">
-    <section class="panel">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="panel-titulo mb-0">Ficha del paciente</h2>
-        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnLimpiar">Limpiar</button>
-      </div>
-
-      <!-- Casos de prueba rápida para demostración -->
-      <div class="mb-3">
-        <span class="ayuda d-block mb-1">Autocompletar caso clínico de prueba:</span>
-        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Casos de prueba">
-          {% for p in PRESETS %}
-          <button type="button" class="btn btn-outline-secondary preset-btn"
-                  data-folio="{{ p.folio }}"
-                  data-edad="{{ p.edad }}"
-                  data-bmi="{{ p.bmi }}"
-                  data-glucosa="{{ p.glucosa }}"
-                  data-pa="{{ p.presion_arterial }}">{{ p.etiqueta }}</button>
-          {% endfor %}
-        </div>
-      </div>
-
-      <form method="post" action="{{ url_for('evaluar') }}" id="formEvaluacion" novalidate>
-        <!-- Folio anónimo opcional -->
-        <div class="mb-3">
-          <label class="form-label mb-1" for="folio">Folio / código anónimo <span class="ayuda">(opcional)</span></label>
-          <input type="text" maxlength="40"
-                 class="form-control {{ 'is-invalid' if errores.get('folio') }}"
-                 id="folio" name="folio"
-                 placeholder="Ej. EXP-2048 o PAC-015"
-                 value="{{ valores.get('folio', '') }}">
-          <div class="invalid-feedback" id="err_folio">{{ errores.get('folio', '') }}</div>
-          <div class="ayuda">Identificador no nominal para dar seguimiento longitudinal en el historial.</div>
-        </div>
-
-        {% set campos = [
-          ('edad', 'años', '1'),
-          ('bmi', 'kg/m²', '0.1'),
-          ('glucosa', 'mg/dL', '0.1'),
-          ('presion_arterial', 'mm Hg', '0.1')
-        ] %}
-        {% for campo, unidad, paso in campos %}
-        <div class="mb-3">
-          <div class="d-flex justify-content-between align-items-baseline">
-            <label class="form-label mb-1" for="{{ campo }}">{{ ETIQUETAS[campo] }}</label>
-            <span class="badge rounded-pill bg-light text-dark border" id="badge_{{ campo }}" style="font-weight: 500; font-size: 0.72rem;"></span>
-          </div>
-          <div class="input-group {{ 'has-validation' if errores.get(campo) }}">
-            <input type="number" inputmode="decimal" step="{{ paso }}"
-                   min="{{ RANGOS[campo][0] }}" max="{{ RANGOS[campo][1] }}"
-                   class="form-control {{ 'is-invalid' if errores.get(campo) }}"
-                   id="{{ campo }}" name="{{ campo }}" required
-                   placeholder="Ej. {{ '32' if campo == 'edad' else ('26.5' if campo == 'bmi' else ('105' if campo == 'glucosa' else '74')) }}"
-                   value="{{ valores.get(campo, '') }}">
-            <span class="input-group-text">{{ unidad }}</span>
-            <div class="invalid-feedback" id="err_{{ campo }}">{{ errores.get(campo, '') }}</div>
-          </div>
-          {% if campo == 'presion_arterial' %}
-          <div class="ayuda">Solo presión <strong>diastólica</strong> (valor inferior de la toma, ej. 70–80). Rango: {{ '%g' % RANGOS[campo][0] }} a {{ '%g' % RANGOS[campo][1] }} {{ unidad }}.</div>
-          {% else %}
-          <div class="ayuda">Rango admitido: {{ '%g' % RANGOS[campo][0] }} a {{ '%g' % RANGOS[campo][1] }} {{ unidad }}</div>
-          {% endif %}
-        </div>
-        {% endfor %}
-        <button type="submit" class="btn btn-clinico w-100 mt-2" id="btnSubmit">Asignar perfil</button>
-      </form>
-    </section>
+<!-- Full-Bleed Iridescent Liquid Hero -->
+<section class="hero-editorial">
+  <div class="hero-iridescence" aria-hidden="true">
+    <div class="hero-iridescence__blob hero-iridescence__blob--sage"></div>
+    <div class="hero-iridescence__blob hero-iridescence__blob--amber"></div>
+    <div class="hero-iridescence__blob hero-iridescence__blob--oxblood"></div>
   </div>
 
-  <!-- Resultado -->
-  <div class="col-lg-7" id="resultado">
-    {% if resultado %}
-    {% set color = COLORES.get(resultado.perfil, '#0F5C63') %}
-    <section class="panel resultado" style="--perfil: {{ color }}">
-      <div class="resultado-cabecera d-flex justify-content-between align-items-start gap-2">
-        <div>
-          <div class="ayuda mb-1">
-            {% if resultado.sin_guardar %}
-              Evaluación calculada sin persistencia en MySQL
-            {% else %}
-              Perfil asignado en la consulta #{{ resultado.id }}
-            {% endif %}
-            {% if resultado.folio %}
-              · Folio <strong class="folio-tag">{{ resultado.folio }}</strong>
-            {% endif %}
-          </div>
-          <h2 class="perfil-nombre">{{ resultado.perfil }}</h2>
-          <p class="mb-0">{{ resultado.descripcion }}</p>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="btnCopiar" title="Copiar plan preventivo">
-          Copiar plan
-        </button>
-      </div>
-
-      <!-- Resumen de biomarcadores evaluados -->
-      <div class="d-flex flex-wrap gap-2 mt-2" id="resumenBiomarcadores"
-           data-folio="{{ resultado.folio or '' }}"
-           data-edad="{{ resultado.edad }}"
-           data-bmi="{{ '%.1f' % resultado.bmi }}"
-           data-glucosa="{{ '%.0f' % resultado.glucosa }}"
-           data-pa="{{ '%.0f' % resultado.presion_arterial }}"
-           data-nivel="{{ resultado.nivel }}">
-        <span class="badge bg-light text-dark border">Edad: {{ resultado.edad }} años</span>
-        <span class="badge bg-light text-dark border">BMI: {{ '%.1f' % resultado.bmi }} kg/m²</span>
-        <span class="badge bg-light text-dark border">Glucosa: {{ '%.0f' % resultado.glucosa }} mg/dL</span>
-        <span class="badge bg-light text-dark border">Presión diastólica: {{ '%.0f' % resultado.presion_arterial }} mm Hg</span>
-      </div>
-
-      <div class="escala" role="img" aria-label="Posición en la escala de seguimiento">
-        {% for nombre in ORDEN %}
-        <div class="tramo {{ 'activo' if loop.index0 == resultado.posicion }}" style="--c: {{ COLORES[nombre] }}">
-          <span class="barra"></span>
-          <span class="tramo-nombre">{{ nombre }}</span>
-        </div>
-        {% endfor %}
-      </div>
-
-      <div class="row g-3 mt-1">
-        <div class="col-sm-6">
-          <div class="dato"><span class="dato-etq">Nivel de seguimiento</span><strong>{{ resultado.nivel }}</strong></div>
-        </div>
-        <div class="col-sm-6">
-          <div class="dato">
-            <span class="dato-etq">Distancia al centroide</span>
-            <strong>{{ '%.2f' % resultado.distancia_centroide }}</strong>
-            <span class="ayuda d-block">Clúster {{ resultado.cluster }}. Un valor menor indica mayor cercanía al perfil típico.</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Comparativa paciente vs centroide -->
-      {% if resultado.comparativa %}
-      <h3 class="subseccion">Comparativa frente al promedio de su perfil</h3>
-      <div class="table-responsive">
-        <table class="table tabla-clinica comp-tabla align-middle mb-0">
-          <thead>
-            <tr>
-              <th>Biomarcador</th>
-              <th class="num">Paciente</th>
-              <th class="num">Centroide</th>
-              <th class="num">Diferencia</th>
-              <th>Referencia</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for c in resultado.comparativa %}
-            <tr>
-              <td>{{ c.etiqueta }}</td>
-              <td class="num"><strong>{{ c.paciente }}</strong> <span class="ayuda">{{ c.unidad }}</span></td>
-              <td class="num">{{ c.centroide }}</td>
-              <td class="num">{{ '%+.1f' % c.diferencia }}</td>
-              <td><span class="delta-pill delta-{{ c.estado }}">{{ c.texto_estado }}</span></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-
-      <!-- Ubicación en plano PCA 2D -->
-      {% if resultado.pca %}
-      <h3 class="subseccion">Ubicación en el plano PCA (2D)</h3>
-      <div class="pca-box">
-        <canvas id="pcaPacienteCanvas" class="pca-canvas"
-                aria-label="Proyección bidimensional PCA mostrando los cuatro clústeres y la ubicación del paciente evaluado"></canvas>
-        <div class="pca-leyenda">
-          {% for nombre in ORDEN %}
-          <span class="pca-leyenda-item">
-            <span class="punto me-0" style="background: {{ COLORES[nombre] }}"></span>{{ nombre }}
-          </span>
-          {% endfor %}
-          <span class="pca-leyenda-item">
-            <span class="pca-estrella"></span><strong>Paciente evaluado</strong> (PC1: {{ '%.2f' % resultado.pca.x }}, PC2: {{ '%.2f' % resultado.pca.y }})
-          </span>
-        </div>
-      </div>
-      <script id="pcaDatosJson" type="application/json">{{ {"meta": PCA_META, "paciente": resultado.pca, "colorPaciente": color} | tojson }}</script>
-      {% endif %}
-
-      <h3 class="subseccion">Recomendaciones de hábitos</h3>
-      <ul class="recomendaciones" id="listaRecomendaciones">
-        {% for r in resultado.recomendaciones %}<li>{{ r }}</li>{% endfor %}
-      </ul>
-    </section>
-    {% else %}
-    <section class="panel vacio">
-      <h2 class="panel-titulo">Sin evaluación activa</h2>
-      <p class="mb-3">Completa la ficha o elige un <strong>caso de prueba</strong> y selecciona <strong>Asignar perfil</strong>. Aquí verás el perfil preventivo asignado, la comparativa contra su centroide, su ubicación en el plano PCA y las recomendaciones de hábitos.</p>
-      <div class="escala">
-        {% for nombre in ORDEN %}
-        <div class="tramo" style="--c: {{ COLORES[nombre] }}">
-          <span class="barra"></span><span class="tramo-nombre">{{ nombre }}</span>
-        </div>
-        {% endfor %}
-      </div>
-    </section>
-    {% endif %}
-  </div>
-</div>
-
-<!-- Historial -->
-<section class="panel mt-4" id="historial">
-  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-    <div>
-      <h2 class="panel-titulo mb-0">Historial de consultas</h2>
-      <span class="ayuda">
-        {% if q or perfil_filtro %}
-          {{ hist.total_filtrado }} coincidencia(s) de {{ hist.total }} registro(s) en MySQL.
-        {% else %}
-          {{ hist.total }} registro(s) en MySQL.
-        {% endif %}
-      </span>
-    </div>
-
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <form method="get" action="{{ url_for('index') }}#historial" class="d-flex flex-wrap gap-2">
-        <select name="perfil" class="form-select form-select-sm" style="width: auto;" aria-label="Filtrar por perfil">
-          <option value="">Todos los perfiles</option>
-          {% for nombre in ORDEN %}
-          <option value="{{ nombre }}" {{ 'selected' if perfil_filtro == nombre }}>{{ nombre }}</option>
-          {% endfor %}
-        </select>
-        <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm"
-               style="width: 200px;" placeholder="Folio, fecha o ID...">
-        <button type="submit" class="btn btn-sm btn-outline-secondary">Buscar</button>
-        {% if q or perfil_filtro %}
-        <a href="{{ url_for('index') }}#historial" class="btn btn-sm btn-link text-decoration-none">Limpiar</a>
-        {% endif %}
-      </form>
-      {% if hist.total > 0 %}
-      <a href="{{ url_for('exportar_historial', q=q, perfil=perfil_filtro) }}"
-         class="btn btn-sm btn-outline-secondary" title="Descargar historial en CSV">
-        Exportar CSV
+  <div class="hero-editorial__content">
+    <span class="hero-eyebrow">Medicina preventiva · Segmentación <span style="white-space: nowrap;">K-Means</span></span>
+    <h1 class="hero-title">Evaluación metabólica preventiva</h1>
+    <p class="hero-sub">
+      Registra los biomarcadores del paciente para ubicarlo en uno de los cuatro perfiles de seguimiento clínico.
+    </p>
+    <div class="hero-actions">
+      <a href="{{ '#resultado' if resultado else '#evaluacion' }}" class="pill-btn pill-btn--ghost-dark">
+        {{ 'Ver resultado activo' if resultado else 'Registrar biomarcadores' }}
       </a>
-      {% endif %}
+      <a href="{{ url_for('pagina_modelo') }}" class="pill-btn pill-btn--ghost-dark">
+        Validación K-Means y PCA
+      </a>
     </div>
   </div>
 
-  {% if hist.filas %}
-  <div class="table-responsive">
-    <table class="table tabla-clinica table-hover align-middle" id="tablaHistorial">
-      <thead>
-        <tr>
-          <th>Fecha</th><th>Folio</th><th class="num">Edad</th><th class="num">BMI</th>
-          <th class="num">Glucosa</th><th class="num">Presión</th>
-          <th>Perfil</th><th class="num">Clúster</th><th class="num">Distancia</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for f in hist.filas %}
-        <tr class="{{ 'fila-actual' if resultado and resultado.id == f.id }}">
-          <td>{{ f.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
-          <td>{% if f.folio %}<span class="folio-tag">{{ f.folio }}</span>{% else %}<span class="ayuda">—</span>{% endif %}</td>
-          <td class="num">{{ f.edad }}</td>
-          <td class="num">{{ '%.1f' % f.bmi }}</td>
-          <td class="num">{{ '%.0f' % f.glucosa }}</td>
-          <td class="num">{{ '%.0f' % f.presion_arterial }}</td>
-          <td><span class="punto" style="background: {{ COLORES.get(f.perfil, '#51666A') }}"></span>{{ f.perfil }}</td>
-          <td class="num">{{ f.cluster }}</td>
-          <td class="num">{{ '%.2f' % f.distancia_centroide }}</td>
-          <td class="text-end">
-            <a href="{{ url_for('index', consulta=f.id, q=q or None, perfil=perfil_filtro or None, page=hist.pagina if hist.pagina > 1 else None) }}#resultado"
-               class="btn btn-sm btn-link text-decoration-none p-0">Ver</a>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <a href="{{ '#resultado' if resultado else '#evaluacion' }}" class="scroll-badge" aria-label="Desplazar hacia la evaluación">
+    <svg class="scroll-badge__ring" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <path id="scrollCirclePath" d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0" />
+      </defs>
+      <text fill="currentColor" font-size="8.2" letter-spacing="2.8" font-family="Inter, sans-serif">
+        <textPath href="#scrollCirclePath" textLength="222" lengthAdjust="spacing">DESLIZAR · EVALUAR · DESLIZAR · </textPath>
+      </text>
+    </svg>
+    <svg class="scroll-badge__arrow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 2.5v10.5M3.5 9L8 13.5 12.5 9" stroke="currentColor" stroke-width="1.2"/>
+    </svg>
+  </a>
+</section>
 
-  {% if hist.total_paginas > 1 %}
-  <div class="paginacion-clinica">
-    <span>Página {{ hist.pagina }} de {{ hist.total_paginas }} (mostrando {{ hist.filas|length }} de {{ hist.total_filtrado }})</span>
-    <div class="btn-group btn-group-sm">
-      <a class="btn btn-outline-secondary {{ 'disabled' if hist.pagina <= 1 }}"
-         href="{{ url_for('index', page=hist.pagina - 1, q=q or None, perfil=perfil_filtro or None) }}#historial">&larr; Anterior</a>
-      <a class="btn btn-outline-secondary {{ 'disabled' if hist.pagina >= hist.total_paginas }}"
-         href="{{ url_for('index', page=hist.pagina + 1, q=q or None, perfil=perfil_filtro or None) }}#historial">Siguiente &rarr;</a>
+<!-- Band 1: Evaluation Workspace (Paper) -->
+<section class="band band-light" id="evaluacion">
+  <div class="editorial-container">
+    <div class="section-header-row reveal">
+      <div>
+        <span class="section-kicker">01 · Diagnóstico preventivo</span>
+        <h2 class="heading-whisper">Perfilamiento clínico</h2>
+      </div>
+      <a href="{{ url_for('pagina_modelo') }}" class="pill-btn pill-btn--ghost-light pill-btn--sm">
+        Ver validación K-Means y PCA &rarr;
+      </a>
     </div>
-  </div>
-  {% endif %}
-  {% else %}
-  <p class="mb-0 ayuda">
-    {% if q or perfil_filtro %}
-      No se encontraron consultas con los filtros aplicados.
-    {% else %}
-      Aún no hay consultas. La primera evaluación quedará registrada aquí automáticamente.
+
+    {% if db_error %}
+    <div class="alerta-db reveal" role="alert">
+      <strong>Aviso de base de datos:</strong> {{ db_error }}
+    </div>
     {% endif %}
-  </p>
-  {% endif %}
+
+    <div class="workspace-grid">
+      <!-- Left Column: Patient Form -->
+      <section class="editorial-block reveal">
+        <div class="editorial-block__head">
+          <h3 class="editorial-block__title">Ficha del paciente</h3>
+          <button type="button" class="text-action text-action--muted" id="btnLimpiar">Limpiar</button>
+        </div>
+
+        <!-- Quick clinical presets -->
+        <div class="presets-block">
+          <span class="ayuda">Autocompletar caso clínico de prueba</span>
+          <div class="presets-grid" role="group" aria-label="Casos de prueba">
+            {% for p in PRESETS %}
+            <button type="button" class="pill-btn pill-btn--ghost-light pill-btn--xs preset-btn"
+                    data-folio="{{ p.folio }}"
+                    data-edad="{{ p.edad }}"
+                    data-bmi="{{ p.bmi }}"
+                    data-glucosa="{{ p.glucosa }}"
+                    data-pa="{{ p.presion_arterial }}">{{ p.etiqueta }}</button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <form method="post" action="{{ url_for('evaluar') }}" id="formEvaluacion" novalidate>
+          <!-- Anonymous optional folio -->
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="form-label" for="folio">Folio / código anónimo <span class="ayuda">(opcional)</span></label>
+            </div>
+            <input type="text" maxlength="40"
+                   class="editorial-input {{ 'is-invalid' if errores.get('folio') }}"
+                   id="folio" name="folio"
+                   placeholder="Ej. EXP-2048 o PAC-015"
+                   value="{{ valores.get('folio', '') }}">
+            <div class="invalid-feedback" id="err_folio">{{ errores.get('folio', '') }}</div>
+            <div class="field-help">Identificador no nominal para dar seguimiento longitudinal en el historial.</div>
+          </div>
+
+          {% set campos = [
+            ('edad', 'años', '1'),
+            ('bmi', 'kg/m²', '0.1'),
+            ('glucosa', 'mg/dL', '0.1'),
+            ('presion_arterial', 'mm Hg', '0.1')
+          ] %}
+          {% for campo, unidad, paso in campos %}
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="form-label" for="{{ campo }}">{{ ETIQUETAS[campo] }}</label>
+              <span class="pill-tag" id="badge_{{ campo }}"></span>
+            </div>
+            <div class="input-row {{ 'has-error' if errores.get(campo) }}">
+              <input type="number" inputmode="decimal" step="{{ paso }}"
+                     min="{{ RANGOS[campo][0] }}" max="{{ RANGOS[campo][1] }}"
+                     class="editorial-input {{ 'is-invalid' if errores.get(campo) }}"
+                     id="{{ campo }}" name="{{ campo }}" required
+                     placeholder="Ej. {{ '32' if campo == 'edad' else ('26.5' if campo == 'bmi' else ('105' if campo == 'glucosa' else '74')) }}"
+                     value="{{ valores.get(campo, '') }}">
+              <span class="input-unit">{{ unidad }}</span>
+            </div>
+            <div class="invalid-feedback" id="err_{{ campo }}">{{ errores.get(campo, '') }}</div>
+            {% if campo == 'presion_arterial' %}
+            <div class="field-help">Solo presión <strong>diastólica</strong> (valor inferior de la toma, ej. 70–80). Rango: {{ '%g' % RANGOS[campo][0] }} a {{ '%g' % RANGOS[campo][1] }} {{ unidad }}.</div>
+            {% else %}
+            <div class="field-help">Rango admitido: {{ '%g' % RANGOS[campo][0] }} a {{ '%g' % RANGOS[campo][1] }} {{ unidad }}</div>
+            {% endif %}
+          </div>
+          {% endfor %}
+
+          <div class="form-submit-wrap">
+            <button type="submit" class="pill-btn pill-btn--solid pill-btn--block" id="btnSubmit">Asignar perfil</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Right Column: Result / Empty State -->
+      <div id="resultado" class="reveal">
+        {% if resultado %}
+        {% set color = COLORES.get(resultado.perfil, '#000000') %}
+        <section class="resultado-panel">
+          <div class="resultado-cabecera">
+            <div>
+              <div class="resultado-meta">
+                {% if resultado.sin_guardar %}
+                  Evaluación calculada sin persistencia en MySQL
+                {% else %}
+                  Perfil asignado en la consulta #{{ resultado.id }}
+                {% endif %}
+                {% if resultado.folio %}
+                  · Folio <strong class="folio-tag">{{ resultado.folio }}</strong>
+                {% endif %}
+              </div>
+              <h2 class="perfil-nombre">{{ resultado.perfil }}</h2>
+              <p class="perfil-descripcion">{{ resultado.descripcion }}</p>
+            </div>
+            <button type="button" class="pill-btn pill-btn--ghost-light pill-btn--sm" id="btnCopiar" title="Copiar plan preventivo">
+              Copiar plan
+            </button>
+          </div>
+
+          <!-- Evaluated biomarkers summary -->
+          <div class="biomarcadores-row" id="resumenBiomarcadores"
+               data-folio="{{ resultado.folio or '' }}"
+               data-edad="{{ resultado.edad }}"
+               data-bmi="{{ '%.1f' % resultado.bmi }}"
+               data-glucosa="{{ '%.0f' % resultado.glucosa }}"
+               data-pa="{{ '%.0f' % resultado.presion_arterial }}"
+               data-nivel="{{ resultado.nivel }}">
+            <span class="pill-tag pill-tag--ink">Edad: {{ resultado.edad }} años</span>
+            <span class="pill-tag pill-tag--ink">BMI: {{ '%.1f' % resultado.bmi }} kg/m²</span>
+            <span class="pill-tag pill-tag--ink">Glucosa: {{ '%.0f' % resultado.glucosa }} mg/dL</span>
+            <span class="pill-tag pill-tag--ink">Presión diastólica: {{ '%.0f' % resultado.presion_arterial }} mm Hg</span>
+          </div>
+
+          <!-- 4-tier monochrome scale -->
+          <div class="escala" role="img" aria-label="Posición en la escala de seguimiento">
+            {% for nombre in ORDEN %}
+            <div class="tramo {{ 'activo' if loop.index0 == resultado.posicion }}">
+              <span class="tramo__index">0{{ loop.index }}</span>
+              <span class="barra"></span>
+              <span class="tramo-nombre">{{ nombre }}</span>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Key metrics pair -->
+          <div class="metric-pair">
+            <div class="metric-cell">
+              <span class="dato-etq">Nivel de seguimiento</span>
+              <span class="dato-valor dato-valor--text">{{ resultado.nivel }}</span>
+            </div>
+            <div class="metric-cell">
+              <span class="dato-etq">Distancia al centroide</span>
+              <span class="dato-valor">{{ '%.2f' % resultado.distancia_centroide }}</span>
+              <span class="ayuda">Clúster {{ resultado.cluster }}. Un valor menor indica mayor cercanía al perfil típico.</span>
+            </div>
+          </div>
+
+          <!-- Patient vs centroid comparison -->
+          {% if resultado.comparativa %}
+          <h3 class="subseccion">Comparativa frente al promedio de su perfil</h3>
+          <div class="table-scroll">
+            <table class="tabla-clinica">
+              <thead>
+                <tr>
+                  <th>Biomarcador</th>
+                  <th class="num">Paciente</th>
+                  <th class="num">Centroide</th>
+                  <th class="num">Diferencia</th>
+                  <th>Referencia</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for c in resultado.comparativa %}
+                <tr>
+                  <td>{{ c.etiqueta }}</td>
+                  <td class="num"><strong>{{ c.paciente }}</strong> <span class="ayuda">{{ c.unidad }}</span></td>
+                  <td class="num">{{ c.centroide }}</td>
+                  <td class="num">{{ '%+.1f' % c.diferencia }}</td>
+                  <td><span class="delta-pill delta-{{ c.estado }}">{{ c.texto_estado }}</span></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
+
+          <!-- Interactive PCA 2D projection -->
+          {% if resultado.pca %}
+          <h3 class="subseccion">Ubicación en el plano PCA (2D)</h3>
+          <div class="pca-box">
+            <canvas id="pcaPacienteCanvas" class="pca-canvas"
+                    aria-label="Proyección bidimensional PCA mostrando los cuatro clústeres y la ubicación del paciente evaluado"></canvas>
+            <div class="pca-leyenda">
+              {% for nombre in ORDEN %}
+              <span class="pca-leyenda-item">
+                <span class="punto" style="margin-right: 0; background: {{ COLORES[nombre] }}"></span>{{ nombre }}
+              </span>
+              {% endfor %}
+              <span class="pca-leyenda-item">
+                <span class="pca-estrella"></span><strong>Paciente evaluado</strong> (PC1: {{ '%.2f' % resultado.pca.x }}, PC2: {{ '%.2f' % resultado.pca.y }})
+              </span>
+            </div>
+          </div>
+          <script id="pcaDatosJson" type="application/json">{{ {"meta": PCA_META, "paciente": resultado.pca, "colorPaciente": color} | tojson }}</script>
+          {% endif %}
+
+          <h3 class="subseccion">Recomendaciones de hábitos</h3>
+          <ul class="recomendaciones" id="listaRecomendaciones">
+            {% for r in resultado.recomendaciones %}<li>{{ r }}</li>{% endfor %}
+          </ul>
+        </section>
+        {% else %}
+        <section class="resultado-panel resultado-panel--vacio vacio">
+          <span class="section-kicker">Esperando biomarcadores</span>
+          <h2 class="perfil-nombre">Sin evaluación activa</h2>
+          <p class="perfil-descripcion">
+            Completa la ficha o elige un <strong>caso de prueba</strong> y selecciona <strong>Asignar perfil</strong>.
+            Aquí verás el perfil preventivo asignado, la comparativa contra su centroide, su ubicación en el plano PCA y las recomendaciones de hábitos.
+          </p>
+          <div class="escala">
+            {% for nombre in ORDEN %}
+            <div class="tramo">
+              <span class="tramo__index">0{{ loop.index }}</span>
+              <span class="barra"></span>
+              <span class="tramo-nombre">{{ nombre }}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Band 2: Consultation History (Paper) -->
+<hr class="editorial-rule">
+<section class="band band-light" id="historial">
+  <div class="editorial-container reveal">
+    <div class="history-header">
+      <div>
+        <span class="section-kicker">02 · Seguimiento longitudinal</span>
+        <h2 class="heading-whisper">Historial de consultas</h2>
+        <p class="ayuda" style="margin-top: 10px;">
+          {% if q or perfil_filtro %}
+            {{ hist.total_filtrado }} coincidencia(s) de {{ hist.total }} registro(s) en MySQL.
+          {% else %}
+            {{ hist.total }} registro(s) en MySQL.
+          {% endif %}
+        </p>
+      </div>
+
+      <div class="history-toolbar">
+        <form method="get" action="{{ url_for('index') }}#historial" class="history-filter-form">
+          <select name="perfil" class="editorial-select editorial-select--sm history-select" aria-label="Filtrar por perfil">
+            <option value="">Todos los perfiles</option>
+            {% for nombre in ORDEN %}
+            <option value="{{ nombre }}" {{ 'selected' if perfil_filtro == nombre }}>{{ nombre }}</option>
+            {% endfor %}
+          </select>
+          <input type="search" name="q" value="{{ q }}" class="editorial-input editorial-input--sm history-search"
+                 placeholder="Folio, fecha o ID...">
+          <button type="submit" class="pill-btn pill-btn--ghost-light pill-btn--sm">Buscar</button>
+          {% if q or perfil_filtro %}
+          <a href="{{ url_for('index') }}#historial" class="text-action text-action--muted">Limpiar</a>
+          {% endif %}
+        </form>
+        {% if hist.total > 0 %}
+        <a href="{{ url_for('exportar_historial', q=q, perfil=perfil_filtro) }}"
+           class="pill-btn pill-btn--ghost-light pill-btn--sm" title="Descargar historial en CSV">
+          Exportar CSV
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if hist.filas %}
+    <div class="table-scroll">
+      <table class="tabla-clinica" id="tablaHistorial">
+        <thead>
+          <tr>
+            <th>Fecha</th><th>Folio</th><th class="num">Edad</th><th class="num">BMI</th>
+            <th class="num">Glucosa</th><th class="num">Presión</th>
+            <th>Perfil</th><th class="num">Clúster</th><th class="num">Distancia</th>
+            <th class="num">Detalle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in hist.filas %}
+          <tr class="{{ 'fila-actual' if resultado and resultado.id == f.id }}">
+            <td>{{ f.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+            <td>{% if f.folio %}<span class="folio-tag">{{ f.folio }}</span>{% else %}<span class="ayuda">—</span>{% endif %}</td>
+            <td class="num">{{ f.edad }}</td>
+            <td class="num">{{ '%.1f' % f.bmi }}</td>
+            <td class="num">{{ '%.0f' % f.glucosa }}</td>
+            <td class="num">{{ '%.0f' % f.presion_arterial }}</td>
+            <td><span class="punto" style="background: {{ COLORES.get(f.perfil, '#6d6d6d') }}"></span>{{ f.perfil }}</td>
+            <td class="num">{{ f.cluster }}</td>
+            <td class="num">{{ '%.2f' % f.distancia_centroide }}</td>
+            <td class="num">
+              <a href="{{ url_for('index', consulta=f.id, q=q or None, perfil=perfil_filtro or None, page=hist.pagina if hist.pagina > 1 else None) }}#resultado"
+                 class="text-action">Ver &rarr;</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if hist.total_paginas > 1 %}
+    <div class="paginacion-clinica">
+      <span>Página {{ hist.pagina }} de {{ hist.total_paginas }} (mostrando {{ hist.filas|length }} de {{ hist.total_filtrado }})</span>
+      <div class="paginacion-botones">
+        <a class="pill-btn pill-btn--ghost-light pill-btn--xs {{ 'disabled' if hist.pagina <= 1 }}"
+           aria-disabled="{{ 'true' if hist.pagina <= 1 else 'false' }}"
+           href="{{ url_for('index', page=hist.pagina - 1, q=q or None, perfil=perfil_filtro or None) }}#historial">&larr; Anterior</a>
+        <a class="pill-btn pill-btn--ghost-light pill-btn--xs {{ 'disabled' if hist.pagina >= hist.total_paginas }}"
+           aria-disabled="{{ 'true' if hist.pagina >= hist.total_paginas else 'false' }}"
+           href="{{ url_for('index', page=hist.pagina + 1, q=q or None, perfil=perfil_filtro or None) }}#historial">Siguiente &rarr;</a>
+      </div>
+    </div>
+    {% endif %}
+    {% else %}
+    <p class="ayuda" style="padding-top: 8px;">
+      {% if q or perfil_filtro %}
+        No se encontraron consultas con los filtros aplicados.
+      {% else %}
+        Aún no hay consultas. La primera evaluación quedará registrada aquí automáticamente.
+      {% endif %}
+    </p>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Band 3: Full-Bleed Obsidian Editorial Band -->
+<section class="band band-dark">
+  <div class="editorial-container reveal">
+    <div class="editorial-feature-grid">
+      <div>
+        <span class="section-kicker">03 · Arquitectura estadística</span>
+        <h2 class="heading-whisper">Cuatro perfiles descubiertos sin etiquetas diagnósticas.</h2>
+      </div>
+      <div class="editorial-feature-actions">
+        <p class="editorial-lead">
+          Explora cómo se estandarizaron los biomarcadores, la selección de k = 4 mediante inercia, silueta y Davies-Bouldin, y la proyección bidimensional PCA.
+        </p>
+        <a href="{{ url_for('pagina_modelo') }}" class="pill-btn pill-btn--ghost-dark">
+          Explorar modelo y validación &rarr;
+        </a>
+      </div>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -317,7 +398,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const campos = ["edad", "bmi", "glucosa", "presion_arterial"];
   const folioInput = document.getElementById("folio");
 
-  // 1. Etiquetas clínicas orientativas en tiempo real
+  // 1. Live clinical orientation tags
   function actualizarBadge(id, val) {
     const badge = document.getElementById("badge_" + id);
     if (!badge) return;
@@ -345,22 +426,27 @@ document.addEventListener("DOMContentLoaded", () => {
     badge.textContent = texto;
   }
 
-  // 2. Validación en vivo con mensajes exactos y sincronizados
+  function marcarError(input, tieneError, mensaje) {
+    const errDiv = document.getElementById("err_" + input.id);
+    const wrap = input.closest(".input-row");
+    input.classList.toggle("is-invalid", tieneError);
+    if (wrap) wrap.classList.toggle("has-error", tieneError);
+    if (errDiv) errDiv.textContent = mensaje || "";
+  }
+
+  // 2. Live validation synced with server rules
   function validarInput(input, exigirValor = false) {
     const raw = input.value.trim();
     const min = parseFloat(input.min);
     const max = parseFloat(input.max);
-    const errDiv = document.getElementById("err_" + input.id);
 
     if (raw === "") {
       actualizarBadge(input.id, "");
       if (exigirValor) {
-        input.classList.add("is-invalid");
-        if (errDiv) errDiv.textContent = "Este campo es obligatorio.";
+        marcarError(input, true, "Este campo es obligatorio.");
         return false;
       }
-      input.classList.remove("is-invalid");
-      if (errDiv) errDiv.textContent = "";
+      marcarError(input, false, "");
       return true;
     }
 
@@ -368,41 +454,33 @@ document.addEventListener("DOMContentLoaded", () => {
     actualizarBadge(input.id, val);
 
     if (isNaN(val) || !isFinite(val)) {
-      input.classList.add("is-invalid");
-      if (errDiv) errDiv.textContent = "Ingresa un número válido.";
+      marcarError(input, true, "Ingresa un número válido.");
       return false;
     }
     if (val < min || val > max) {
-      input.classList.add("is-invalid");
-      if (errDiv) errDiv.textContent = `El valor debe estar entre ${min} y ${max}.`;
+      marcarError(input, true, `El valor debe estar entre ${min} y ${max}.`);
       return false;
     }
     if (input.id === "edad" && !Number.isInteger(val)) {
-      input.classList.add("is-invalid");
-      if (errDiv) errDiv.textContent = "La edad debe ser un número entero.";
+      marcarError(input, true, "La edad debe ser un número entero.");
       return false;
     }
-    input.classList.remove("is-invalid");
-    if (errDiv) errDiv.textContent = "";
+    marcarError(input, false, "");
     return true;
   }
 
   function validarFolio() {
     if (!folioInput) return true;
     const raw = folioInput.value.trim();
-    const errDiv = document.getElementById("err_folio");
     if (!raw) {
-      folioInput.classList.remove("is-invalid");
-      if (errDiv) errDiv.textContent = "";
+      marcarError(folioInput, false, "");
       return true;
     }
     if (!/^[A-Za-z0-9\-_.\s]{1,40}$/.test(raw)) {
-      folioInput.classList.add("is-invalid");
-      if (errDiv) errDiv.textContent = "Usa solo letras, números, espacios, guiones o puntos (máx. 40).";
+      marcarError(folioInput, true, "Usa solo letras, números, espacios, guiones o puntos (máx. 40).");
       return false;
     }
-    folioInput.classList.remove("is-invalid");
-    if (errDiv) errDiv.textContent = "";
+    marcarError(folioInput, false, "");
     return true;
   }
 
@@ -415,9 +493,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (folioInput) folioInput.addEventListener("input", validarFolio);
 
-  // 3. Botones de casos de prueba rápida
-  document.querySelectorAll(".preset-btn").forEach(btn => {
+  // 3. Preset buttons
+  const presetBtns = document.querySelectorAll(".preset-btn");
+  presetBtns.forEach(btn => {
     btn.addEventListener("click", () => {
+      presetBtns.forEach(b => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+
       if (folioInput) { folioInput.value = btn.dataset.folio || ""; validarFolio(); }
       const mapa = {
         edad: btn.dataset.edad,
@@ -432,21 +514,24 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // 4. Botón limpiar formulario
+  // 4. Clear form button
   const btnLimpiar = document.getElementById("btnLimpiar");
   if (btnLimpiar) {
     btnLimpiar.addEventListener("click", () => {
+      presetBtns.forEach(b => b.classList.remove("is-active"));
       if (folioInput) { folioInput.value = ""; validarFolio(); }
       campos.forEach(id => {
         const input = document.getElementById(id);
-        const errDiv = document.getElementById("err_" + id);
-        if (input) { input.value = ""; input.classList.remove("is-invalid"); actualizarBadge(id, ""); }
-        if (errDiv) errDiv.textContent = "";
+        if (input) {
+          input.value = "";
+          marcarError(input, false, "");
+          actualizarBadge(id, "");
+        }
       });
     });
   }
 
-  // 5. Evitar doble envío y validar antes de mandar
+  // 5. Prevent double submission & validate before submit
   const form = document.getElementById("formEvaluacion");
   if (form) {
     form.addEventListener("submit", (e) => {
@@ -465,7 +550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 6. Copiar recomendaciones con manejo de promesas y fallback HTTP
+  // 6. Copy recommendations with HTTP fallback
   const btnCopiar = document.getElementById("btnCopiar");
   if (btnCopiar) {
     btnCopiar.addEventListener("click", async () => {
@@ -500,12 +585,12 @@ document.addEventListener("DOMContentLoaded", () => {
         document.body.removeChild(ta);
       }
 
-      btnCopiar.textContent = copiado ? "¡Copiado!" : "No disponible";
+      btnCopiar.textContent = copiado ? "Plan copiado" : "No disponible";
       setTimeout(() => btnCopiar.textContent = "Copiar plan", 2000);
     });
   }
 
-  // 7. Dibujar proyección PCA del paciente en <canvas> HiDPI
+  // 7. HiDPI PCA Canvas (Editorial monochrome grid + cluster data points)
   const pcaScript = document.getElementById("pcaDatosJson");
   const canvas = document.getElementById("pcaPacienteCanvas");
   if (pcaScript && canvas) {
@@ -522,7 +607,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const W = rect.width;
       const H = rect.height;
-      const pad = { l: 42, r: 16, t: 14, b: 30 };
+      const pad = { l: 44, r: 18, t: 16, b: 32 };
 
       const xmin = Math.min(meta.limites.xmin, paciente.x - 0.5);
       const xmax = Math.max(meta.limites.xmax, paciente.x + 0.5);
@@ -534,8 +619,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       ctx.clearRect(0, 0, W, H);
 
-      // Rejilla sutil
-      ctx.strokeStyle = "#E4ECEA";
+      // Hairline monochrome grid
+      ctx.strokeStyle = "#ECECEC";
       ctx.lineWidth = 1;
       for (let i = 0; i <= 4; i++) {
         const gx = pad.l + (i / 4) * (W - pad.l - pad.r);
@@ -544,61 +629,61 @@ document.addEventListener("DOMContentLoaded", () => {
         ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W - pad.r, gy); ctx.stroke();
       }
 
-      // Ejes 0
+      // Origin axes
       if (xmin < 0 && xmax > 0) {
         const x0 = mapX(0);
-        ctx.strokeStyle = "#C3D4D0";
+        ctx.strokeStyle = "#CCCCCC";
         ctx.beginPath(); ctx.moveTo(x0, pad.t); ctx.lineTo(x0, H - pad.b); ctx.stroke();
       }
       if (ymin < 0 && ymax > 0) {
         const y0 = mapY(0);
-        ctx.strokeStyle = "#C3D4D0";
+        ctx.strokeStyle = "#CCCCCC";
         ctx.beginPath(); ctx.moveTo(pad.l, y0); ctx.lineTo(W - pad.r, y0); ctx.stroke();
       }
 
-      // Puntos de la cohorte
+      // Cohort scatter points
       for (const [px, py, idx] of meta.puntos) {
-        ctx.fillStyle = meta.colores[idx] + "55";
+        ctx.fillStyle = meta.colores[idx] + "58";
         ctx.beginPath();
         ctx.arc(mapX(px), mapY(py), 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Centroides (X)
+      // Centroids (crisp obsidian crosshairs with cluster core)
       for (const c of meta.centroides) {
         const cx = mapX(c.x), cy = mapY(c.y);
-        ctx.strokeStyle = "#16282B";
-        ctx.lineWidth = 3.4;
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5);
         ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5);
         ctx.stroke();
 
         ctx.strokeStyle = meta.colores[c.orden];
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5);
         ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5);
         ctx.stroke();
       }
 
-      // Paciente evaluado (anillo destacado)
+      // Evaluated patient marker (high-contrast obsidian halo)
       const ux = mapX(paciente.x), uy = mapY(paciente.y);
       ctx.fillStyle = "#FFFFFF";
-      ctx.beginPath(); ctx.arc(ux, uy, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#16282B";
-      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(ux, uy, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2.2;
       ctx.stroke();
       ctx.fillStyle = colorPaciente;
       ctx.beginPath(); ctx.arc(ux, uy, 4.2, 0, Math.PI * 2); ctx.fill();
 
-      // Etiquetas de ejes
-      ctx.fillStyle = "#51666A";
-      ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif';
+      // Axis labels
+      ctx.fillStyle = "#6D6D6D";
+      ctx.font = '11px "Inter", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.fillText(`PC1 (${meta.varianza[0]}% varianza)`, pad.l + (W - pad.l - pad.r) / 2, H - 8);
       ctx.save();
-      ctx.translate(13, pad.t + (H - pad.t - pad.b) / 2);
+      ctx.translate(14, pad.t + (H - pad.t - pad.b) / 2);
       ctx.rotate(-Math.PI / 2);
       ctx.fillText(`PC2 (${meta.varianza[1]}%)`, 0, 0);
       ctx.restore();
